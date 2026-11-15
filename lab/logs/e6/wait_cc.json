@@ -1,0 +1,1 @@
+{"success":true,"timestamp":"2026-11-12T20:15:42Z","version":"1.0.0","output_format":"json","session":"labntm","condition":"complete","waited_seconds":0.0243444,"agents":[{"pane":"%0","state":"WAITING","met_at":"2026-11-12T20:15:42Z","agent_type":"claude"}]}

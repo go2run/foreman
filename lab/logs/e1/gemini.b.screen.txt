@@ -1,0 +1,2 @@
+s before running: GEMINI_API_KEY, GOOGLE_GENAI_USE_VERTEXAI, GOOGLE_GENAI_USE_GCA
+Pane is dead (status 41, Fri Nov 13 03:59:58 2026)

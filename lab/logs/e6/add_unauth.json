@@ -1,0 +1,101 @@
+{
+  "generated_at": "2026-11-12T20:19:53.5902632Z",
+  "session": "labntm",
+  "added_claude": 0,
+  "added_codex": 1,
+  "added_gemini": 0,
+  "added_antigravity": 1,
+  "added_grok": 0,
+  "added_ollama": 0,
+  "added_cursor": 0,
+  "added_windsurf": 0,
+  "added_aider": 0,
+  "added_opencode": 0,
+  "added_omp": 0,
+  "total_added": 2,
+  "new_panes": [
+    {
+      "pane_id": "%3",
+      "pane_target": "0.2",
+      "window_index": 0,
+      "index": 2,
+      "title": "labntm__cod_1",
+      "type": "codex",
+      "width": 159,
+      "height": 50,
+      "command": "cd '/home/agent/lab-work/ntm-projects/labntm' \u0026\u0026 codex --dangerously-bypass-approvals-and-sandbox -m 'gpt-6-astra' -c model_reasoning_effort='xhigh' -c model_reasoning_summary_format=experimental --search",
+      "pane_started_at": "2026-11-12T20:19:49Z"
+    },
+    {
+      "pane_id": "%4",
+      "pane_target": "0.3",
+      "window_index": 0,
+      "index": 3,
+      "title": "labntm__agy_1",
+      "type": "agy",
+      "active": true,
+      "width": 160,
+      "height": 50,
+      "command": "cd '/home/agent/lab-work/ntm-projects/labntm' \u0026\u0026 agy --model 'Gemini 4 Argon (High)' --dangerously-skip-permissions",
+      "pane_started_at": "2026-11-12T20:19:51Z"
+    }
+  ],
+  "agent_mail": {
+    "available": false,
+    "project_registered": false,
+    "agents_registered": 0,
+    "agents_failed": 2
+  },
+  "admission": {
+    "serialized": true,
+    "decision": "admit",
+    "reason": "headroom_available",
+    "session": "labntm",
+    "requested_agents": 2,
+    "requested_panes": 4,
+    "session_panes": 2,
+    "additional_panes": 2,
+    "current_panes": 2,
+    "projected_panes": 4,
+    "running_agents": 2,
+    "running_sessions": 1,
+    "max_agents": 15,
+    "agent_headroom": 11,
+    "large_spawn": false,
+    "large_spawn_threshold": 4,
+    "pressure_level": "low",
+    "limiting": [
+      "cpu",
+      "load",
+      "memory",
+      "proc_count"
+    ],
+    "sources": [
+      {
+        "source": "cpu",
+        "value": 0.00990099009900991,
+        "unit": "ratio",
+        "level": "low"
+      },
+      {
+        "source": "load",
+        "value": 0.02,
+        "unit": "ratio",
+        "level": "low"
+      },
+      {
+        "source": "memory",
+        "value": 0.07838161100787644,
+        "unit": "ratio",
+        "level": "low"
+      },
+      {
+        "source": "proc_count",
+        "value": 0.0951171875,
+        "unit": "ratio",
+        "level": "low"
+      }
+    ],
+    "agent_inventory_available": true
+  }
+}

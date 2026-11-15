@@ -1,0 +1,8 @@
+session: 2a9c1384-e8d2-40a4-aea5-2580fbdaddda
+agent: npx -y --package=opencode-ai -- opencode acp
+pid: 13529
+status: running
+model: opencode/big-pickle
+mode: -
+uptime: 00:00:09
+lastPromptTime: 2026-11-12T20:08:38.749Z

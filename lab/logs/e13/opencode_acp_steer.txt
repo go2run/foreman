@@ -1,0 +1,20 @@
+  1.34s initialize ok: agent= {"name": "OpenCode", "version": "1.19.5"} protocol= 1
+  1.34s   _meta.steering = null | other _meta keys: []
+  1.34s   agentCapabilities keys: ['loadSession', 'mcpCapabilities', 'promptCapabilities', 'sessionCapabilities'] | authMethods: ['opencode-login']
+  2.76s session/new ok ses_e2e2a1003 current model: None | available: []
+  2.76s >>> SUPERVISOR session/prompt (5-step task)
+  5.41s progress: tool_call 'bash' kind=execute status=pending
+  9.63s progress: tool finished #1 status=completed
+ 10.42s progress: tool_call 'bash' kind=execute status=pending
+ 14.54s progress: tool finished #2 status=completed
+ 15.40s progress: tool_call 'bash' kind=execute status=pending
+ 16.04s >>> SUPERVISOR _session/steering
+ 16.05s <-- _session/steering -> {"ERROR": {"code": -32601, "message": "\"Method not found\": _session/steering", "data": {"method": "_session/steering"}}}
+ 19.52s progress: tool finished #3 status=completed
+ 20.13s progress: tool_call 'bash' kind=execute status=pending
+ 24.25s progress: tool finished #4 status=completed
+ 25.13s progress: tool_call 'bash' kind=execute status=pending
+ 29.26s progress: tool finished #5 status=completed
+ 30.22s progress: agent says 'DONE'
+ 30.22s <-- session/prompt #1 returned after 27.5s -> {"stopReason": "end_turn", "usage": {"inputTokens": 177, "outputTokens": 4, "totalTokens": 13493, "cachedReadTokens": 13312}, "_meta": {}}
+ 36.22s finished; tool calls completed=5; stream bytes=16498

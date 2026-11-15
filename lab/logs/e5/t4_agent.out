@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "message": "Handoff failed: worker errored (terminal 7288fca4 reached ERROR status). Worker terminal 7288fca4 was not torn down.",
+  "rule": null,
+  "output": null,
+  "terminal_id": "7288fca4",
+  "job_id": null,
+  "pending": null
+}

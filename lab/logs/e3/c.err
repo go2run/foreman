@@ -1,0 +1,6 @@
+[0m
+> build · big-pickle
+[0m
+[93m[1m! [0mpermission requested: external_directory (/tmp/*); auto-rejecting
+[0m✗ [0mtouch /tmp/e3c_marker failed
+[91m[1mError: [0mThe user rejected permission to use this specific tool call.

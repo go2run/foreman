@@ -1,0 +1,527 @@
+NTM (Named Tmux Manager) helps you create and manage tmux sessions
+with multiple AI coding agents (Claude, Codex, Antigravity, Grok Build, and legacy Gemini) in separate panes.
+
+Quick Start:
+  ntm spawn myproject --cc=2 --cod=2    # Create session with 4 agents
+  ntm attach myproject                   # Attach to session
+  ntm palette                            # Open command palette (TUI)
+  ntm send myproject --all "fix bugs"   # Broadcast prompt to all agents
+
+Shell Integration:
+  Add to your .zshrc:  eval "$(ntm shell zsh)"
+  Add to your .bashrc: eval "$(ntm shell bash)"
+
+Usage:
+  ntm [flags]
+  ntm [command]
+
+Available Commands:
+  activity             Show agent activity states in a session
+  add                  Add more agents to an existing session
+  adopt                Adopt an external tmux session for NTM management
+  agents               Manage agent profiles and capabilities
+  analytics            View session analytics and statistics
+  approve              Manage approval requests for dangerous operations
+  assign               Intelligently assign work to agents based on BV triage
+  attach               Attach to a tmux session
+  audit                Query and verify audit logs
+  beads                Beads are managed by the br CLI
+  bind                 Set up tmux keybinding for command palette or overlay
+  bugs                 View and manage UBS (Ultimate Bug Scanner) findings
+  cass                 Interact with CASS (Coding Agent Session Search)
+  changes              Show recent file changes attributed to agents
+  checkpoint           Manage session checkpoints
+  claim                Record an optional, expiring intent to work on a bead
+  cleanup              Clean up stale NTM temporary files and directories
+  codex                Codex agent pane-control commands
+  completion           Generate shell completion script
+  config               Manage configuration
+  conflicts            Show potential file conflicts between agents
+  context              Manage context packs for agent tasks
+  controller           Launch a dedicated controller agent in pane 1
+  coordinator          Manage session coordination for multi-agent workflows
+  copy                 Copy pane output to clipboard
+  create               Create a new tmux session with multiple panes
+  dashboard            Open interactive session dashboard
+  deps                 Check for required dependencies and agent CLIs
+  diff                 Compare output from two agent panes
+  doctor               Validate the NTM ecosystem health
+  ensemble             Manage reasoning ensembles
+  errors               Show only error output from agents
+  extract              Extract code blocks from agent output
+  get-all-session-text Get text from all panes across all sessions as markdown table
+  git                  Git coordination commands
+  grep                 Search pane output with regex
+  guards               Manage Agent Mail pre-commit guards
+  handoff              Create or manage session handoffs
+  health               Check health status of agents in a session
+  help                 Help about any command
+  history              View prompt history
+  hooks                Manage git hooks for quality checks and coordination
+  init                 Initialize NTM for a project directory
+  interrupt            Send Ctrl+C to all agent panes
+  kernel               Inspect the command kernel registry
+  kill                 Kill a tmux session
+  level                View and change CLI proficiency tier
+  list                 List all tmux sessions
+  lock                 Reserve files for editing via Agent Mail
+  locks                Manage file reservations
+  logs                 Aggregate and filter logs from all agents
+  mail                 Human Overseer messaging to agents
+  mapping              Show the agent-name <-> pane mapping for a session
+  memory               Interact with CASS Memory (cm) system
+  message              Agent Mail messaging
+  metrics              View and manage success metrics
+  models               Manage local Ollama models
+  modes                Browse and explore reasoning modes
+  openapi              OpenAPI specification management
+  overlay              Open dashboard as a floating overlay above agent panes
+  palette              Open the interactive command palette
+  personas             Manage agent personas
+  pipeline             Run and manage workflow pipelines
+  plugins              Manage and list installed plugins
+  policy               Manage NTM policy configuration
+  preflight            Validate a prompt before sending
+  profile              Manage session spawn profiles
+  profiles             Manage agent profiles (alias for 'personas')
+  quick                Quick project setup with git, VSCode, and Claude config
+  quota                Check agent quota usage
+  rebalance            Analyze workload distribution and suggest reassignments
+  recipes              Manage session recipes (presets)
+  redact               Redaction utilities
+  replay               Replay a prompt from history
+  repo                 Repo management commands
+  respawn              Kill and restart worker agents in a session
+  resume               Resume work from a handoff
+  review-queue         List idle agents and suggest review prompts
+  rollback             Restore session to a checkpoint state
+  rotate               Rotate to a different account when rate limited
+  safety               Manage destructive command protection
+  save                 Save pane outputs to files
+  scale                Scale agents to target counts
+  scan                 Run UBS (Ultimate Bug Scanner) on your codebase
+  scrub                Scan NTM artifacts for leaked secrets (read-only)
+  search               Search archived agent output via CASS
+  send                 Send a prompt to agent panes
+  serve                Start HTTP server with REST API and event streaming
+  session-templates    Manage session templates (multi-agent configurations)
+  sessions             Manage saved session states
+  setup                Initialize NTM for a project
+  shell                Generate shell integration script
+  spawn                Create session and spawn AI agents in panes
+  status               Show detailed status of a session
+  summary              Show activity summary for agents in a session
+  support-bundle       Generate a diagnostic support bundle archive
+  swarm                Orchestrate weighted multi-project agent swarm
+  switch               Switch tmux focus to a pane by Agent Mail agent name
+  template             Manage prompt templates
+  timeline             View and manage session timeline history
+  tutorial             Start the interactive NTM tutorial
+  unlock               Release file reservations
+  upgrade              Upgrade NTM to the latest version
+  version              Print version information
+  view                 View all panes in a session (unzoom, tile, attach)
+  wait                 Wait until agents reach a desired state
+  watch                Stream agent output or watch files to trigger commands
+  web                  Start the NTM server with the embedded web dashboard
+  webhook-outbox       Inspect and recover durable project webhook deliveries (JSON)
+  work                 Intelligent work distribution commands
+  work-snapshot        Read restart-safe, source-verified work with live reservation checks
+  workflows            Manage workflow templates (orchestration patterns)
+  worktree             Manage git worktrees for agent isolation
+  worktrees            Manage Git worktrees for agent isolation
+  zoom                 Zoom a specific pane in a session
+
+Flags:
+      --activity-type string                         Filter by agent type: claude, codex, antigravity, grok, omp, gemini. Optional with --robot-activity. Example: --activity-type=omp
+      --agent string                                 Filter by agent type: claude, codex, antigravity, gemini, cursor, etc.
+      --agents string                                Agent mix for ensemble spawn (e.g., cc=2,cod=1,agy=1)
+      --alert-threshold string                       Provider usage % for ALERT level. Optional with --robot-monitor. Example: --alert-threshold=80 (default 80)
+      --alerts-type string                           Filter by alert type. Optional with --robot-alerts
+      --all                                          Include user pane (default: agents only). Optional with --robot-send, --robot-interrupt, --robot-restart-pane, and --robot-support-bundle
+      --allocation string                            Explicit pane->bead allocation JSON. Alternative to --from-bv. Example: --allocation='{"2":"bd-abc"}'
+      --allow-advanced                               Allow advanced/experimental modes with --robot-ensemble-spawn
+      --allow-secret                                 Bypass 'block' mode for this invocation (use with caution)
+      --any                                          Match ANY instead of ALL
+      --assignee string                              Filter by assignee
+      --assignment string                            Assignment strategy for ensemble spawn: round-robin, affinity, category, explicit (default "affinity")
+      --attention-condition string                   Which condition to wait for. Optional with --robot-attention. Values: attention, action_required, mail_pending (default "attention")
+      --attention-cursor int                         Cursor position to wait/digest from. Optional with --robot-attention. Example: --attention-cursor=42
+      --attention-poll string                        Polling interval. Optional with --robot-attention. Example: --attention-poll=500ms (default "1s")
+      --attention-session string                     Filter to specific session. Optional with --robot-attention. Example: --attention-session=myproject
+      --attention-timeout string                     Maximum wait time. Optional with --robot-attention. Example: --attention-timeout=10m (default "5m")
+      --background                                   Run in background
+      --bead string                                  Bead ID for --robot-watch-bead. Example: --bead=bd-abc123
+      --bead-assignee string                         Assignee for claim. Optional with --robot-bead-claim
+      --bead-close-reason string                     Reason for closing. Optional with --robot-bead-close
+      --bead-depends-on string                       Comma-separated dependency bead IDs. Optional with --robot-bead-create
+      --bead-description string                      Description for new bead. Optional with --robot-bead-create
+      --bead-labels string                           Comma-separated labels. Optional with --robot-bead-create. Example: --bead-labels=backend,api
+      --bead-priority int                            Priority 0-4 (0=critical, 4=backlog). Optional with --robot-bead-create (default 2)
+      --bead-title string                            Title for new bead. Required with --robot-bead-create
+      --bead-type string                             Type: task, bug, feature, epic, chore. Optional with --robot-bead-create (default "task")
+      --beads string                                 Specific bead IDs to assign (comma-separated). Optional with --robot-assign. Example: --beads=ntm-abc,ntm-xyz
+      --beads-type string                            Filter by type: task, bug, feature, epic, chore. Optional with --robot-beads-list
+      --brief                                        Minimal output (summary only)
+      --budget-per-agent int                         Override per-agent token cap for ensemble spawn
+      --budget-total int                             Override total token budget for ensemble spawn
+      --bulk-parallel                                Execute independent bulk assignments concurrently
+      --bulk-stagger duration                        Delay between sequential bulk assignments, for example 500ms
+      --bundle-format string                         Archive format: zip or tar.gz. Optional with --robot-support-bundle (default "zip")
+      --bundle-lines int                             Max scrollback lines per pane. Optional with --robot-support-bundle. Example: --bundle-lines=500 (default 1000)
+      --bundle-max-size int                          Max bundle size in MB. Optional with --robot-support-bundle. Example: --bundle-max-size=50 (default 100)
+      --bundle-output string                         Output file path for bundle. Optional with --robot-support-bundle. Example: --bundle-output=/tmp/debug.zip
+      --bundle-redact string                         Redaction mode: off, warn, redact, block. Optional with --robot-support-bundle (default "redact")
+      --bundle-since string                          Include content from duration ago. Optional with --robot-support-bundle. Example: --bundle-since=1h
+      --capability-category string                   Filter --robot-capabilities to one exact category
+      --capability-command string                    Filter --robot-capabilities to one exact command name or flag
+      --capability-compact                           Return a token-efficient --robot-capabilities command catalog
+      --capability-search string                     Search --robot-capabilities metadata for a case-insensitive query
+      --category string                              Filter by category
+      --causality-agent string                       Agent Mail identity used to fetch inbox messages. Optional with --robot-causality
+      --causality-bead string                        Filter events by bead/thread ID (e.g. bd-2mb03.4). Optional with --robot-causality
+      --causality-chain string                       Filter events by correlation/chain ID. Optional with --robot-causality
+      --causality-limit int                          Max causality events to return (default 200). Optional with --robot-causality (default 200)
+      --causality-pane string                        Filter events by pane index/ID. Optional with --robot-causality
+      --causality-project string                     Project path override for Agent Mail and pipeline state lookup. Optional with --robot-causality
+      --causality-since string                       Lower time bound (duration or RFC3339). Optional with --robot-causality
+      --causality-type string                        Filter events by normalized type. Optional with --robot-causality
+      --causality-until string                       Upper time bound (duration or RFC3339). Optional with --robot-causality
+      --choice string                                Dialog answer for --robot-answer-dialog: decline, extra-usage, dismiss, or option-K
+      --clear-input                                  Clear residual composer text (agent-specific keys, verified) before typing. Optional with --robot-send; recommended after interrupts on codex panes
+      --cmd string                                   DEPRECATED: use --command
+      --code                                         Parse code blocks from output
+      --command string                               Command to preflight with --robot-dcg-check / --robot-guard (no execution). Example: --command='rm -rf /tmp'
+      --compact                                      Ultra-compact output format
+      --condition string                             Alias for --wait-until. Same condition set, including attention-feed waits. (default "idle")
+      --config string                                config file (default ~/.config/ntm/config.toml)
+      --context string                               Context/intent for the command (helps DCG make better decisions). Example: --context='Cleaning build artifacts'
+      --controller-agent-type string                 Agent type for controller: cc, cod, gmi, agy, cursor, windsurf|ws, aider, or ollama. Use with --robot-controller-spawn (default "cc")
+      --controller-no-prompt                         Skip initial prompt. Use with --robot-controller-spawn
+      --controller-prompt string                     Custom prompt file. Use with --robot-controller-spawn
+      --converged-streak int                         Consecutive converged observations required by --wait-until=converged (default 3)
+      --crit-threshold string                        Context % for CRITICAL level. Optional with --robot-monitor. Example: --crit-threshold=15 (default 15)
+      --cwd string                                   Working directory context (defaults to current directory). Example: --cwd=/tmp/scratch
+      --days int                                     Number of days to analyze (default 30)
+      --delay-ms int                                 Delay between sends (ms). Optional with --robot-send. Example: --delay-ms=500 for 0.5s between panes
+      --diagnose-pane int                            Diagnose specific pane only. Use with --robot-diagnose. Example: --diagnose-pane=2 (default -1)
+      --disk-attribution                             Include per-pane build-dir disk sizes (bounded du). Optional with --robot-metrics. Example: ntm --robot-metrics --disk-attribution
+      --dry-run                                      Preview mode: show what would happen without executing. Use with --robot-send, --robot-interrupt, --robot-spawn, --robot-restore, --robot-restart-pane, --robot-smart-restart, --robot-pipeline-run, and --robot-replay
+      --enter                                        Send Enter after pasting message (default: true). Use --enter=false to paste without submitting (default true)
+      --events-actionability string                  Filter by actionability level. Optional with --robot-events. Values: action_required, interesting, background
+      --events-as-of string                          RFC3339 timestamp for bounded historical reconstruction. Optional with --robot-events. Example: --events-as-of=2026-03-22T03:50:00Z
+      --events-category string                       Filter by event category. Optional with --robot-events. Example: --events-category=agent
+      --events-incident string                       Durable incident ID for bounded historical replay. Optional with --robot-events. Example: --events-incident=inc-20260322-abc
+      --events-limit int                             Max events to return. Optional with --robot-events. Example: --events-limit=50 (default 100)
+      --events-session string                        Filter by session name. Optional with --robot-events. Example: --events-session=myproject
+      --events-window-after string                   Replay context after incident end. Optional with --robot-events --events-incident. Example: --events-window-after=1m
+      --events-window-before string                  Replay context before incident start. Optional with --robot-events --events-incident. Example: --events-window-before=5m
+      --exclude string                               Exclude pane indices (comma-separated). Optional with --robot-send and --robot-route. Example: --exclude=0,3
+      --exit-on-error                                Alias for --wait-exit-on-error. Exit immediately if ERROR state detected
+      --fix                                          Attempt auto-fix for fixable issues
+      --force                                        DANGEROUS: Force execution for commands that support it. With --robot-smart-restart, restart even if an agent appears to be working. With --robot-interrupt, send Ctrl+C even if an agent already looks ready. Use with extreme caution!
+      --fresh                                        Force a direct live capture per pane instead of buffered observer content (ground truth immediately after an action). Use with --robot-tail
+      --from-bv                                      Use bv triage for bead selection. Use with --robot-bulk-assign
+      --full                                         Show full help with all commands (default behavior)
+      --group-by string                              Grouping: agent, model, day, week, month (default "agent")
+      --hard-kill                                    Use kill -9 fallback if the agent ignores the normal exit sequence. Optional with --robot-smart-restart
+      --hard-kill-only                               Skip the normal exit sequence and go straight to kill -9. Optional with --robot-smart-restart
+  -h, --help                                         help for ntm
+      --id string                                    Entry ID for replay
+      --incident-note string                         Optional resolution note for --robot-incident-resolve
+      --include-bodies                               Include full message bodies. Optional with --robot-mail-check
+      --include-caut                                 Query caut for provider usage data. Optional with --robot-monitor
+      --index int                                    Pane index to inspect
+      --info-threshold string                        Context % for INFO level. Optional with --robot-monitor. Example: --info-threshold=40 (default 40)
+      --inject-all                                   Include user pane. Optional with --robot-context-inject
+      --inject-dry-run                               Preview without sending. Optional with --robot-context-inject
+      --inject-files string                          Comma-separated files to inject. Optional with --robot-context-inject. Example: --inject-files=AGENTS.md,README.md
+      --inject-max-bytes int                         Max content size in bytes (0=unlimited). Optional with --robot-context-inject
+      --inject-pane int                              Specific pane index to inject; rejected if the index exists in multiple windows. Optional with --robot-context-inject (default -1)
+      --interval string                              Polling interval for --robot-monitor and status polling for --robot-watch-bead. Example: --interval=30s
+      --jfp-format string                            Export format for JFP export (skill or md)
+      --json                                         Output in JSON format (machine-readable)
+      --last int                                     Show last N entries
+      --last-agent string                            Pane ID (%N) of the previously routed agent; anchors sticky and round-robin rotation across stateless CLI invocations. Optional with --robot-route
+      --limit int                                    Max results to return (default varies by command) (default 10)
+      --lines int                                    Lines to capture per pane. Optional with --robot-tail, --robot-errors, --robot-watch-bead, --robot-is-working, --robot-agent-health, --robot-smart-restart, and --robot-monitor. Example: --lines=100 (default 20)
+      --logs-limit int                               Max lines per pane. Use with --robot-logs. Example: --logs-limit=50 (default 100)
+      --logs-panes string                            Filter to specific pane indices (comma-separated). Use with --robot-logs. Example: --logs-panes=1,2,3
+      --mail-agent string                            Filter to specific agent inbox. Optional with --robot-mail-check; omit to aggregate project agents. Example: --mail-agent=cc_1
+      --mail-offset int                              Skip first N messages for pagination. Optional with --robot-mail-check. Example: --mail-offset=20
+      --mail-project string                          Project for mail check. Required with --robot-mail-check. Example: --mail-project=myproject
+      --mail-status string                           Filter by read status: read, unread, all. Optional with --robot-mail-check. Example: --mail-status=unread
+      --mail-until string                            Filter to messages before date (YYYY-MM-DD). Optional with --robot-mail-check. Example: --mail-until=2025-12-31
+      --mail-verbose                                 Include extra details in output. Optional with --robot-mail-check
+      --max-alerts int                               Max alerts to show
+      --max-beads int                                Max beads to show
+      --minimal                                      Show minimal help with essential commands only (spawn, send, status, kill, help)
+      --modes string                                 Explicit mode IDs or codes (comma-separated). Used with --robot-ensemble-spawn
+      --msg string                                   Shared message payload. Required with --robot-send unless --msg-file is set. Optional with --robot-ack (echo detection), --robot-interrupt (post-interrupt retask), and --robot-route (the message being routed; required with --strategy=affinity)
+      --msg-file string                              Read message content from file, or stdin with '-'. Keeps prompt text out of the scanned command line so command-safety filters cannot mistake message content for executable commands. Use with --robot-send or --robot-route
+      --no-cache                                     Bypass context cache for ensemble spawn
+      --no-cass                                      Disable CASS context injection for this send or bulk assignment, overriding [cass.context] enabled=true
+      --no-cass-check                                Accepted for parity with 'ntm send'; robot commands never run the interactive CASS duplicate check (no-op)
+      --no-caut                                      Skip caut provider query for faster local-only health check. Optional with --robot-agent-health
+      --no-color                                     Disable colored output
+      --no-wait                                      Return immediately without waiting
+      --offset int                                   Pagination offset (default 0)
+      --op-id string                                 Durable idempotent operation ID for --robot-send and --robot-interrupt: identical retries replay the recorded outcome without touching panes again, conflicting reuse is rejected. Example: ntm --robot-interrupt=proj --msg='...' --op-id=retask-42
+      --output string                                Output file path. Optional with --robot-monitor and --robot-save. Example: --output=/tmp/ntm-output.json
+      --overlay-cursor int                           Pre-focus attention panel on this cursor. Optional with --robot-overlay. Example: --overlay-cursor=42
+      --overlay-no-wait                              Return immediately without blocking. Optional with --robot-overlay
+      --overlay-session string                       Session for overlay. Optional with --robot-overlay, defaults to current session. Example: --overlay-session=myproject
+      --pane string                                  Singular N, W.P, or %N pane selector. Optional with --robot-send (exactly one pane) and --robot-history
+      --panes string                                 Filter with comma-separated N, W.P, or %N pane selectors. Optional with --robot-tail, --robot-watch-bead, --robot-errors, --robot-send, --robot-ack, --robot-interrupt, --robot-wait, --robot-is-working, --robot-agent-health, --robot-smart-restart, --robot-restart-pane, --robot-probe, and --robot-monitor. Example: --panes=1,2.0,%7
+      --period string                                Period bounding --robot-metrics prompt, crash and restart counts: 1h, 24h, 7d, all (any duration) (default "24h")
+      --pipeline-from-state string                   Prior run ID whose persisted outputs should be reused for steps skipped by --pipeline-start-from. Requires --pipeline-start-from.
+      --pipeline-start-from string                   Top-level step ID to start from. Optional with --robot-pipeline-run. Example: --pipeline-start-from=step-3
+      --poll string                                  Polling interval. Works with --robot-wait, --robot-ack, and --robot-send --track (default "2s")
+      --preset string                                Ensemble preset name. Required with --robot-ensemble-spawn unless --modes is set
+      --priority string                              Filter by priority: 0-4 or P0-P4
+      --probe-aggressive                             Fallback to interrupt_test if keystroke_echo fails (used with --robot-probe)
+      --probe-method string                          Probe method: keystroke_echo, interrupt_test, wake_ping (rate-limit liveness: responsiveness + still_rate_limited + tail sample; agent panes only). Used with --robot-probe
+      --probe-timeout int                            Probe timeout in ms (100-60000, used with --robot-probe)
+      --productivity-window string                   Observation window for --robot-productivity and --wait-until=converged. Example: --productivity-window=1h (default "30m")
+      --profile string                               Attention-feed filter profile. Applies to --robot-events, --robot-attention, --robot-digest, --robot-wait. Values: operator, debug, minimal, alerts
+      --profile-startup                              Enable startup profiling (outputs timing data)
+      --project string                               Project directory override for robot commands (e.g., ensemble spawn, JFP install)
+      --prompt string                                Send this prompt to the agent after restart. Optional with --robot-smart-restart
+      --provider string                              Filter by provider: claude|anthropic, openai, antigravity|agy, gemini|google
+      --question string                              Question for ensemble spawn. Required with --robot-ensemble-spawn
+      --rano-window string                           Time window for --robot-rano-stats (e.g., 5m, 1h) (default "5m")
+      --reason string                                Reason for SLB denial. Required with --robot-slb-deny
+      --redact string                                Redaction mode override: off, warn, redact, block
+      --relaunch                                     Relaunch the agent CLI after --robot-exit-cli/--robot-kill-agent and verify boot
+      --require-reservation                          Require exact Agent Mail file reservations before --robot-spawn work assignment (--robot-bulk-assign reserves by default; see --reserve-files)
+      --reservation-paths string                     Comma-separated project-relative file globs to reserve before bulk/spawn work assignment; for --robot-bulk-assign they replace the paths discovered from each bead
+      --reserve-files                                Reserve each --robot-bulk-assign bead's file scope in Agent Mail after its claim and before dispatch, as 'ntm assign' does: --reservation-paths when given, otherwise the paths named in the bead's title and description. A bead that names no files, or an unavailable Agent Mail, refuses that assignment unclaimed. --reserve-files=false opts out (default true)
+      --restart-agent-args string                    Raw arguments appended to the relaunch command (last-flag-wins). Use with --robot-restart-pane
+      --restart-bead string                          Assign bead to agent after restart. Fetches info via br show --json, sends prompt. Use with --robot-restart-pane. Example: --restart-bead=bd-abc12
+      --restart-env-file string                      Private JSON file supplying omitted launch environment for one explicitly selected agent pane. Use with --robot-restart-pane
+      --restart-model string                         Relaunch with a model override using the spawn variant grammar (model or model@effort). Use with --robot-restart-pane. Example: --restart-model=gpt-5.6-terra@high
+      --restart-prompt string                        Custom prompt to send after restart. Overrides --restart-bead template. Use with --robot-restart-pane
+      --robot-account-status                         Show CAAM account status per provider. JSON output. Example: ntm --robot-account-status
+      --robot-accounts-list                          List all CAAM accounts. JSON output. Example: ntm --robot-accounts-list
+      --robot-acfs-status                            Get setup status via ACFS (JSON)
+      --robot-ack string                             Watch for agent responses after send. Required: SESSION. Example: ntm --robot-ack=proj --timeout=30s
+      --robot-activity string                        Get agent activity state (idle/busy/error). Required: SESSION. Example: ntm --robot-activity=myproject
+      --robot-agent-health string                    Comprehensive agent health check combining local state and provider usage. Required: SESSION. Example: ntm --robot-agent-health=myproject --panes=2,3
+      --robot-agent-names string                     Get agent name mappings for a session (JSON). Names are generated using NATO phonetic alphabet. Example: ntm --robot-agent-names=myproject
+      --robot-alerts                                 List active alerts with filtering. TUI parity for Alerts panel. Example: ntm --robot-alerts --severity=critical
+      --robot-answer-dialog string                   Answer a classified dialog by label with policy gating (accept-side refused on destructive confirms). Required: SESSION, --panes (one pane), --choice. Example: ntm --robot-answer-dialog=myproject --panes=1 --choice=decline
+      --robot-assign string                          Get work distribution recommendations. Required: SESSION. Example: ntm --robot-assign=proj --strategy=speed
+      --robot-attention                              The one obvious tending primitive: wait for attention, then return digest. Example: ntm --robot-attention --attention-cursor=42
+      --robot-bead-claim string                      Claim a bead by ID. Example: ntm --robot-bead-claim=ntm-abc123
+      --robot-bead-close string                      Close a bead by ID. Example: ntm --robot-bead-close=ntm-abc123
+      --robot-bead-create                            Create a new bead. Requires --bead-title. Example: ntm --robot-bead-create --bead-title='Fix bug'
+      --robot-bead-show string                       Show bead details. Example: ntm --robot-bead-show=ntm-abc123
+      --robot-beads-list                             List beads with filtering. TUI parity for Beads panel. Example: ntm --robot-beads-list --status=open
+      --robot-bulk-assign string                     Bulk assign beads to all idle agents. Required: SESSION. Example: ntm --robot-bulk-assign=proj --from-bv
+      --robot-capabilities                           Get all available robot commands with parameters and descriptions (JSON). Machine-discoverable API
+      --robot-cass-context string                    Get relevant past context for a task. Example: ntm --robot-cass-context='how to implement auth'
+      --robot-cass-insights                          Get CASS aggregated insights: session counts per agent and workspace since --since (default 7d) (JSON)
+      --robot-cass-search string                     Search past agent conversations. Required: QUERY. Example: ntm --robot-cass-search='authentication error'
+      --robot-cass-status                            Get CASS health: index status, message counts, freshness (JSON)
+      --robot-causality string                       Get unified causality timeline for a session (JSON). Required: SESSION. Example: ntm --robot-causality=myproject
+      --robot-context string                         Get context window usage for all agents in a session. Required: SESSION. Example: ntm --robot-context=myproject
+      --robot-context-inject string                  Inject project context files (AGENTS.md, README.md) into agent panes. Required: SESSION. Example: ntm --robot-context-inject=myproject
+      --robot-controller-spawn string                Launch controller agent in session. Required: SESSION. Example: ntm --robot-controller-spawn=proj
+      --robot-dashboard                              Get dashboard summary as markdown (or JSON with --json). Token-efficient overview
+      --robot-dcg-check                              Preflight a shell command via dcg (no execution). JSON output. Requires --command.
+      --robot-dcg-status                             Show DCG status and configuration. JSON output. Example: ntm --robot-dcg-status
+      --robot-default-prompts                        Get per-agent-type default prompts from config (JSON)
+      --robot-diagnose string                        Comprehensive health check with fix recommendations. Required: SESSION. Example: ntm --robot-diagnose=myproject
+      --robot-dialogs string                         Classify in-pane interactive dialogs (trust prompt, rate-limit options, usage overlay, paste limbo, destructive confirm) with extracted options. Required: SESSION. Optional: --panes. Example: ntm --robot-dialogs=myproject
+      --robot-diff string                            Compare agent activity and file changes. Required: SESSION. Example: ntm --robot-diff=myproject --since=10m
+      --robot-digest                                 Non-blocking attention digest. Returns counts and top items without waiting. Example: ntm --robot-digest --profile=minimal
+      --robot-dismiss-alert string[="__present__"]   Dismiss an alert by ID. Example: ntm --robot-dismiss-alert=alert-abc123
+      --robot-docs string                            Get documentation for a topic (JSON). Topics: quickstart, commands, examples, exit-codes. Example: ntm --robot-docs=quickstart
+      --robot-ensemble string                        Get ensemble state for a session. Required: SESSION. Example: ntm --robot-ensemble=myproject
+      --robot-ensemble-modes                         List reasoning modes (JSON). Optional: --tier, --category, --limit, --offset
+      --robot-ensemble-presets                       List ensemble presets (JSON). Example: ntm --robot-ensemble-presets
+      --robot-ensemble-spawn string                  Spawn a reasoning ensemble. Required: SESSION. Example: ntm --robot-ensemble-spawn=myproject --preset=project-diagnosis --question='...'
+      --robot-ensemble-stop string                   Stop an ensemble and save partial state. Required: SESSION. Example: ntm --robot-ensemble-stop=myproject
+      --robot-ensemble-suggest string                Suggest best ensemble preset for a question. Example: ntm --robot-ensemble-suggest="What security issues exist?"
+      --robot-env string                             Environment info for agent operation. Pass session name or 'global'. JSON output. Example: ntm --robot-env=myproject
+      --robot-errors string                          Filter pane output to show only errors. Required: SESSION. Example: ntm --robot-errors=myproject --lines=100
+      --robot-events                                 Stream attention events since cursor. Use for raw replay/feed. Example: ntm --robot-events --since-cursor=42 --events-limit=50
+      --robot-exit-cli string                        Gracefully exit agent CLIs (double Ctrl+C choreography) without destroying panes. Required: SESSION. Optional: --panes, --relaunch. Example: ntm --robot-exit-cli=myproject --panes=1
+      --robot-file-beads string                      Get beads that touched a file path. Required: FILE_PATH. Example: ntm --robot-file-beads=src/main.go
+      --robot-file-hotspots                          Get files touched by most beads (quality hotspots) (JSON)
+      --robot-file-relations string                  Get files that co-change with given file. Required: FILE_PATH. Example: ntm --robot-file-relations=src/api.go
+      --robot-files string[="__present__"]           Get file changes with agent attribution. Optional SESSION filter. Example: ntm --robot-files=myproject --window=15m
+      --robot-forecast string                        Get ETA predictions. Use 'all' or specific ID. Example: ntm --robot-forecast=br-123
+      --robot-format string                          Output format for robot commands: json (default), toon (~39% fewer tokens than JSON, measured by TestTokenCorpus_TOONFloor), or auto. Env: NTM_ROBOT_FORMAT, NTM_OUTPUT_FORMAT, TOON_DEFAULT_FORMAT
+      --robot-giil-fetch string                      Download image from share URL via giil (JSON). Required: URL. Example: ntm --robot-giil-fetch=https://share.icloud.com/photos/abc123
+      --robot-graph                                  Get bv dependency graph insights: PageRank, critical path, cycles (JSON)
+      --robot-guard                                  DEPRECATED: use --robot-dcg-check
+      --robot-health string[="__present__"]          Get session or project health (JSON). SESSION for per-agent health, empty for project health. Example: ntm --robot-health=myproject
+      --robot-health-oauth string                    Get per-agent OAuth and rate-limit status (JSON). Required: SESSION. Example: ntm --robot-health-oauth=myproject
+      --robot-health-restart-stuck string            Detect and restart stuck agents (no output for N minutes). Required: SESSION. Example: ntm --robot-health-restart-stuck=myproject
+      --robot-help                                   Show comprehensive human-readable AI agent integration guide with examples
+      --robot-history string                         Get command history for a session (JSON). Required: SESSION. Example: ntm --robot-history=myproject
+      --robot-impact string                          Get file impact analysis. Required: FILE_PATH. Example: ntm --robot-impact=src/main.go
+      --robot-incident-resolve string                Mark a store-backed incident resolved. Required: INCIDENT_ID. Example: ntm --robot-incident-resolve=inc_20260323_abc123
+      --robot-inspect-agent string                   Projection-backed agent drill-down. Required: SESSION:PANE runtime agent id. Example: ntm --robot-inspect-agent=myproject:%1
+      --robot-inspect-coordination string            Projection-backed coordination drill-down. Required: AGENT_NAME. Example: ntm --robot-inspect-coordination=BlueLake
+      --robot-inspect-incident string                Store-backed incident drill-down. Required: INCIDENT_ID. Example: ntm --robot-inspect-incident=inc_20260323_abc123
+      --robot-inspect-pane string                    Detailed pane inspection. Required: SESSION. Example: ntm --robot-inspect-pane=myproject --index=1
+      --robot-inspect-quota string                   Projection-backed quota drill-down. Required: PROVIDER/ACCOUNT. Canonical aliases like claude/default are accepted. Example: ntm --robot-inspect-quota=claude/default
+      --robot-inspect-session string                 Projection-backed session drill-down. Required: SESSION. Example: ntm --robot-inspect-session=myproject
+      --robot-inspect-work string                    Projection-backed work drill-down. Required: BEAD_ID. Example: ntm --robot-inspect-work=bd-j9jo3.6.6
+      --robot-interrupt string                       Send Ctrl+C to stop agents, optionally send a new task. Required: SESSION. Example: ntm --robot-interrupt=proj --msg='Stop and fix bug'
+      --robot-is-working string                      Check if agents are working. Returns work state with recommendations. Required: SESSION. Example: ntm --robot-is-working=myproject --panes=2,3
+      --robot-jfp-bundles                            List all prompt bundles (JSON)
+      --robot-jfp-categories                         List all prompt categories with counts (JSON)
+      --robot-jfp-export string                      Export JFP prompt(s). Required: ID(s). Example: ntm --robot-jfp-export='prompt-123'
+      --robot-jfp-list                               List all prompts from JeffreysPrompts registry (JSON)
+      --robot-jfp-search string                      Search prompts. Required: QUERY. Example: ntm --robot-jfp-search='debugging'
+      --robot-jfp-show string                        Show prompt details. Required: ID. Example: ntm --robot-jfp-show='prompt-123'
+      --robot-jfp-status                             Get JFP health: installation status, registry connectivity (JSON)
+      --robot-jfp-suggest string                     Get prompt suggestions for a task. Required: TASK. Example: ntm --robot-jfp-suggest='build a REST API'
+      --robot-jfp-tags                               List all prompt tags with counts (JSON)
+      --robot-jfp-update                             Update JFP registry cache (JSON)
+      --robot-kill-agent string                      SIGTERM/SIGKILL agent process trees while preserving panes and shells. Required: SESSION. Optional: --panes, --relaunch. Example: ntm --robot-kill-agent=myproject --panes=2
+      --robot-kill-pane string                       Remove specific panes; session and sibling panes survive. Required: SESSION and --panes. Example: ntm --robot-kill-pane=myproject --panes=2
+      --robot-label-attention                        Get attention-ranked labels by impact and urgency (JSON)
+      --robot-label-flow                             Get cross-label dependency flow matrix and bottleneck analysis (JSON)
+      --robot-label-health                           Get per-label health analysis: velocity, staleness, blocked count (JSON)
+      --robot-limit int                              Max items to return for robot list outputs (status, snapshot, history). Example: --robot-limit=10
+      --robot-logs string                            Get aggregated logs from all agent panes (JSON). Required: SESSION. Example: ntm --robot-logs=myproject
+      --robot-mail                                   Get Agent Mail inbox/outbox state (JSON). Shows pending messages and coordination status
+      --robot-mail-check                             Check agent inboxes via Agent Mail. Requires --mail-project. JSON output. Example: ntm --robot-mail-check --mail-project=myproject
+      --robot-markdown                               System state as markdown tables. LLM-friendly, ~84% fewer tokens than the JSON snapshot (measured on the committed corpus by TestTokenCorpus_MarkdownFloor)
+      --robot-metrics string[="__present__"]         Session metrics export. Optional SESSION. Example: ntm --robot-metrics=myproject --period=24h
+      --robot-monitor string                         Start proactive monitoring for usage limits. Emits JSONL warnings. Required: SESSION. Example: ntm --robot-monitor=myproject --interval=30s
+      --robot-ms-search string                       Search Meta Skill catalog. Required: QUERY. Example: ntm --robot-ms-search='commit workflow'
+      --robot-ms-show string                         Show Meta Skill details. Required: ID. Example: ntm --robot-ms-show='commit-and-release'
+      --robot-offset int                             Pagination offset for robot list outputs (status, snapshot, history). Example: --robot-offset=20
+      --robot-output-format string                   DEPRECATED: alias for --robot-format. Output format for robot commands: json, toon, or auto. Env: NTM_ROBOT_FORMAT, NTM_OUTPUT_FORMAT, TOON_DEFAULT_FORMAT
+      --robot-overlay                                Open dashboard overlay for human handoff (JSON). Requires tmux. Example: ntm --robot-overlay
+      --robot-palette                                Query palette commands. Example: ntm --robot-palette --category=quick
+      --robot-pane-address string                    Per-pane addressing cards: canonical selector, stable %pane_id, topology, and a ready-to-paste tmux target (immune to base-index settings). Required: SESSION. Example: ntm --robot-pane-address=proj
+      --robot-pipeline string                        Get pipeline status. Required: RUN_ID. Example: ntm --robot-pipeline=run-20241230-123456-abcd
+      --robot-pipeline-cancel string                 Cancel a running pipeline. Required: RUN_ID. Example: ntm --robot-pipeline-cancel=run-20241230-123456-abcd
+      --robot-pipeline-list                          List all tracked pipelines. Example: ntm --robot-pipeline-list
+      --robot-pipeline-run string                    Run a workflow. Required: WORKFLOW_FILE, --session. Example: ntm --robot-pipeline-run=workflow.yaml --session=proj
+      --robot-plan                                   Get bv execution plan with parallelizable tracks (JSON). Example: ntm --robot-plan
+      --robot-probe string                           Probe pane responsiveness. Required: SESSION. Example: ntm --robot-probe=proj --panes=1.2,%3
+      --robot-productivity string                    Get evidence-backed swarm productivity. Required: SESSION. Example: ntm --robot-productivity=myproject
+      --robot-profile-list                           List saved session profiles (JSON)
+      --robot-profile-show string                    Show a saved session profile by name (JSON). Example: ntm --robot-profile-show=myproject
+      --robot-proxy-status                           Get rust_proxy daemon + route status (JSON). Example: ntm --robot-proxy-status
+      --robot-quota-check                            Check quota for specific provider. JSON output. Example: ntm --robot-quota-check --provider=claude
+      --robot-quota-status                           Show caut quota status for all providers. JSON output. Example: ntm --robot-quota-status
+      --robot-rano-stats                             Get per-agent network stats via rano. JSON output. Example: ntm --robot-rano-stats
+      --robot-rch-status                             Get RCH status summary (JSON). Example: ntm --robot-rch-status
+      --robot-rch-workers                            List RCH workers (JSON). Example: ntm --robot-rch-workers
+      --robot-recipes                                List available spawn recipes/presets (JSON). Use with --robot-spawn --spawn-preset
+      --robot-replay string                          Replay command from history. Required: SESSION. Use with --id. Example: ntm --robot-replay=myproject --id=1735830245123-a1b2c3d4
+      --robot-restart-pane string                    Restart pane processes with tmux respawn-pane -k. Required: SESSION. Optional: --panes, --type, --all, --dry-run, --restart-bead, --restart-prompt, --restart-model, --restart-agent-args, --restart-env-file. Example: ntm --robot-restart-pane=proj --type=claude
+      --robot-restore string                         Restore session from saved state. Required: path to save file. Example: ntm --robot-restore=backup.json
+      --robot-route string                           Get routing recommendation. Required: SESSION. Example: ntm --robot-route=myproject --strategy=least-loaded
+      --robot-ru-sync                                Run ru sync with JSON output. Optional with --dry-run. Example: ntm --robot-ru-sync
+      --robot-safety-simulate                        Simulate a safety policy command plan without execution. JSON output. Use --command and/or repeated --step.
+      --robot-save string                            Save session state for later restore. Required: SESSION. Example: ntm --robot-save=proj --output=backup.json
+      --robot-schema string                          Generate JSON Schema for a robot response type. Required: TYPE. Use TYPE=all for every available schema.
+      --robot-search string                          Semantic vector search. Required: QUERY. Example: ntm --robot-search='authentication bug'
+      --robot-send string                            Send message to panes atomically. Required: SESSION, --msg or --msg-file. Example: ntm --robot-send=proj --msg='Fix auth'
+      --robot-send-receipt string                    Query the durable receipt of an idempotent --robot-send or --robot-interrupt by operation ID. Example: ntm --robot-send-receipt=deploy-42
+      --robot-sequence string                        Manage a durable per-pane prompt sequence. Required: NAME. Example: ntm --robot-sequence=review --sequence-action=create --sequence-steps='["inspect","challenge"]'
+      --robot-setup                                  Alias for --robot-acfs-status
+      --robot-slb-approve string                     Approve SLB request by ID. JSON output. Example: ntm --robot-slb-approve=req-123
+      --robot-slb-deny string                        Deny SLB request by ID. JSON output. Example: ntm --robot-slb-deny=req-123 --reason='Too risky'
+      --robot-slb-pending                            List pending SLB approval requests. JSON output. Example: ntm --robot-slb-pending
+      --robot-smart-restart string                   SAFE restart: checks --robot-is-working first, refuses to interrupt working agents. Required: SESSION. Example: ntm --robot-smart-restart=myproject --panes=2,3
+      --robot-snapshot                               Unified state: sessions + beads + alerts + mail. Use --since for delta. Example: ntm --robot-snapshot
+      --robot-spawn string                           Create session with agents. Required: SESSION name. Example: ntm --robot-spawn=myproject --spawn-cc=2
+      --robot-status                                 Session headers (name, attached, agent_count, health) plus summary and alerts — not per-pane detail; use --robot-snapshot for .sessions[].agents[]. Start here. Example: ntm --robot-status
+      --robot-suggest                                Get hygiene suggestions: duplicates, missing deps, label suggestions (JSON)
+      --robot-summary string                         Get session activity summary with agent metrics. Required: SESSION. Example: ntm --robot-summary=myproject --since=30m
+      --robot-support-bundle string                  Generate support bundle with diagnostic info. Optional: SESSION. Example: ntm --robot-support-bundle=myproject
+      --robot-switch-account string                  Switch CAAM account for provider. Format: provider or provider:account. Example: ntm --robot-switch-account=claude
+      --robot-tail string                            Capture recent pane output. Required: SESSION. Optional: --lines, --panes, --fresh. Example: ntm --robot-tail=myproject --lines=50
+      --robot-terse                                  Single-line state: S:session|A:active/total|W:working|I:idle|E:errors|B:beads|M:mail|^:attention|!:alerts. Minimal tokens
+      --robot-tokens                                 Get token usage statistics (JSON). Group by agent, model, or time period
+      --robot-tools                                  Get tool inventory with health status (JSON). Shows all registered flywheel tools
+      --robot-triage                                 Get bv triage analysis with recommendations, quick wins, blockers (JSON). Example: ntm --robot-triage --limit=20
+      --robot-verbosity string                       Robot verbosity profile for JSON/TOON: terse, default, or debug. Env: NTM_ROBOT_VERBOSITY
+      --robot-version                                Get ntm version, commit, build info (JSON). Example: ntm --robot-version
+      --robot-wait string                            Wait for agents to reach state. Required: SESSION. Example: ntm --robot-wait=myproject --wait-until=idle
+      --robot-wait-cancel string                     Cancel one active --robot-wait by its --wait-id
+      --robot-watch-bead string                      Capture bead mentions across panes plus current bead status (JSON snapshot). Required: SESSION
+      --robot-xf-search string                       Search X/Twitter archive via xf. Required: QUERY. Example: ntm --robot-xf-search='error handling patterns'
+      --robot-xf-status                              Get XF health: installation status, index validity (JSON)
+      --schema string                                Alias for --robot-schema. Generate JSON Schema for a robot response type
+      --search string                                Search query for palette commands
+      --sections string                              Include only specific sections
+      --semantic                                     Add an optional ground-truth semantic_progress field to --robot-is-working (token-attributed git commits / bead claims). Advisory only; never flips is_working. Off by default (no git/br calls). Example: ntm --robot-is-working=myproject --semantic
+      --semantic-window string                       Look-back window for --semantic (Go duration, e.g. 30m, 2h). Defaults to [robot.semantic].window_minutes or 30m. Example: --semantic --semantic-window=1h
+      --sequence-action string                       Sequence action: create, next, or advance. Optional with --robot-sequence (default "next")
+      --sequence-expected-position int               Zero-based position being completed; makes retries safe without skipping prompts. Optional with --robot-sequence and --sequence-action=advance
+      --sequence-pane string                         Stable pane ID or canonical address whose prompt position to read or advance. Required for --sequence-action=next|advance
+      --sequence-steps string                        JSON array of ordered prompts. Required for --sequence-action=create
+      --session string                               Session name. Canonical form for --robot-pipeline-run, --robot-tokens, --robot-alerts, and --robot-palette (replaces --pipeline-session, --tokens-session, --alerts-session, --palette-session)
+      --severity string                              Filter by severity: info, warning, error, critical
+      --since string                                 Shared time filter for commands that support --since. Snapshot uses RFC3339; history/diff/summary accept duration or RFC3339 timestamps; tokens accepts ISO8601 or YYYY-MM-DD; robot-mail-check accepts YYYY-MM-DD. Examples: --since=2025-12-15T10:00:00Z, --since=1h, --since=2025-12-15
+      --since-cursor int                             Cursor position to replay from. Optional with --robot-events. Example: --since-cursor=42
+      --skip string                                  N, W.P, or %N pane selectors to skip (comma-separated)
+      --spawn-agy string                             Antigravity CLI agents to spawn: count (model is pinned to Gemini 4 Argon (High)). Use with --robot-spawn. Example: --spawn-agy=1
+      --spawn-assign-work                            Enable orchestrator work assignment: get bv triage, claim beads, send work prompts to agents
+      --spawn-cc string                              Claude Code agents to spawn: count[:model[:effort]] (effort also as model@effort). Use with --robot-spawn. Example: --spawn-cc=2 or --spawn-cc=2:opus:high
+      --spawn-cod string                             Codex CLI agents to spawn: count[:model[:effort]] (effort also as model@effort). Use with --robot-spawn. Example: --spawn-cod=1 or --spawn-cod=8:gpt-5.3-codex:high
+      --spawn-dir string                             Working directory for spawned session. Use with --robot-spawn. Example: --spawn-dir=/path/to/project
+      --spawn-gmi string                             Gemini CLI agents to spawn: count[:model]. Use with --robot-spawn. Example: --spawn-gmi=1
+      --spawn-grok string                            Grok Build agents to spawn: count[:model[:effort]] (effort also as model@effort). Use with --robot-spawn. Example: --spawn-grok=1
+      --spawn-label string                           Goal label for multi-session support. Use with --robot-spawn. Creates session PROJECT--LABEL. Example: --spawn-label=frontend
+      --spawn-names string                           Custom agent names (comma-separated). Use with --robot-spawn. Example: --spawn-names=alice,bob,charlie
+      --spawn-no-user                                Skip user pane creation. Optional with --robot-spawn. For headless/automation
+      --spawn-oc string                              OpenCode (oc) agents to spawn: count[:model] (model is OpenCode's provider/model; no model = OpenCode's own default). Use with --robot-spawn. Example: --spawn-oc=2 or --spawn-oc=1:opencode/big-pickle
+      --spawn-omp string                             Oh My Pi (omp) agents to spawn: count[:model[:effort]] (effort maps to omp --thinking; no model = omp's own default). Use with --robot-spawn. Example: --spawn-omp=8 or --spawn-omp=2:opus:high
+      --spawn-preset string                          Use recipe preset instead of counts. See --robot-recipes. Example: --spawn-preset=standard
+      --spawn-prompt string                          Initial prompt delivered to every spawned agent once it is ready (implies --spawn-wait; uses robot send's dispatch path). With --spawn-assign-work it prefixes each work prompt. Use with --robot-spawn. Example: --spawn-prompt='Read AGENTS.md first'
+      --spawn-prompt-file string                     Read the --spawn-prompt text from a file, or stdin with '-'. Use with --robot-spawn
+      --spawn-safety                                 Fail if session already exists. Prevents accidental reuse of existing sessions
+      --spawn-stagger-delay string                   Interval between consecutive agents' prompts for --spawn-stagger-mode=fixed, 0-5m (e.g. 20s). Default: [spawn] stagger_delay, else 30s. Use with --robot-spawn
+      --spawn-stagger-mode string                    Pace prompt delivery between agents (thundering-herd prevention): none, fixed, or smart (learned rate-limit delay). Default: [spawn] stagger_mode, else none. Use with --robot-spawn
+      --spawn-wait                                   Wait for agents to show ready state before returning. Recommended for automation
+      --ssh string                                   Remote host for SSH execution (e.g. user@host)
+      --stats                                        Show statistics instead of entries
+      --status string                                Filter by status: open, in_progress, closed, blocked
+      --step stringArray                             Command step for --robot-safety-simulate; repeat for multi-step plans
+      --stop-force                                   Force kill without graceful shutdown. Optional with --robot-ensemble-stop
+      --stop-no-collect                              Skip partial output collection. Optional with --robot-ensemble-stop
+      --strategy string                              Strategy override for commands that support it. --robot-assign: simple (sequential pairing), balanced, speed, quality, dependency (graph-aware planner). --robot-route: least-loaded, first-available, round-robin, round-robin-available, random, sticky, explicit, affinity (needs --msg). --robot-spawn with --spawn-assign-work: top-n, diverse, dependency-aware, skill-matched. (default "simple")
+      --stuck-threshold string                       Duration before considering agent stuck (default 5m). Use with --robot-health-restart-stuck. Example: --stuck-threshold=10m
+      --submit                                       Alias for --enter (default true)
+      --suggest-id-only                              Output only preset name with --robot-ensemble-suggest
+      --tag string                                   Filter by tag
+      --template string                              Custom prompt template file
+      --thread string                                Filter to specific thread. Optional with --robot-mail-check. Example: --thread=TKT-api-design
+      --threshold float                              Correlation threshold (0.0-1.0) (default 0.5)
+      --tier string                                  Filter by tier: core, advanced, experimental, all (used with --robot-ensemble-modes)
+      --timeout string                               Maximum wait/operation timeout. Works with --robot-wait, --robot-ack, --robot-send --track, --robot-interrupt, and --robot-spawn --spawn-wait (default "5m")
+      --track                                        Combined send+ack: send --msg and wait for response. Use with --robot-send. Example: ntm --robot-send=proj --msg='hello' --track
+      --transition                                   Alias for --wait-transition
+      --type string                                  Filter by agent type: claude|cc, codex|cod, antigravity|agy, gemini|gmi (legacy), cursor, windsurf, aider. Works with --robot-history, --robot-wait, --robot-route, --robot-send, --robot-ack, --robot-interrupt, --robot-errors, and --robot-restart-pane
+      --urgent-only                                  Only show urgent/high-priority messages. Optional with --robot-mail-check
+      --vars string                                  JSON variables for pipeline
+      --verbose                                      Include detailed/verbose output for commands that support it, including --robot-is-working, --robot-agent-health, and --robot-smart-restart
+      --verify-render                                Capture bounded before/after pane output and require rendered delivery evidence. Optional with --robot-send
+  -V, --version                                      Print version information (same as 'ntm version')
+      --wait-exit-on-error                           Exit immediately if ERROR state detected. Optional with --robot-wait
+      --wait-id string                               Durable handle for this wait. Cancel it with --robot-wait-cancel=WAIT_ID. Optional with --robot-wait
+      --wait-transition                              Require state transition: agents must leave then return to target state. Use after sending prompts to wait for complete processing cycle. Optional with --robot-wait
+      --wait-until string                            Wait condition: idle, complete, generating, healthy, stalled, rate_limited (fires when a pane BECOMES limited), rate_limit_lifted (returns once all target panes are clear), agent_ready (CLI booted and responsive after relaunch/respawn), converged (requires evidence-backed streak), attention, action_required, mail_pending, mail_ack_required, context_hot, reservation_conflict, file_conflict, session_changed, pane_changed. Optional with --robot-wait. Use --attention-cursor and --profile for attention-feed waits. (default "idle")
+      --warn-threshold string                        Context % for WARNING level. Optional with --robot-monitor. Example: --warn-threshold=25 (default 25)
+      --window string                                Time window: 5m, 15m, 1h, all (default "15m")
+      --with-cass                                    Inject relevant CASS session context above the message before sending. Optional with --robot-send, --robot-bulk-assign and --robot-spawn --spawn-assign-work (each fresh assignment prompt, queried by bead title/labels/description); degrades gracefully when cass is unavailable. Config: [cass.context] enabled/max_sessions/lookback_days/max_tokens/min_relevance/skip_if_context_above/prefer_same_project
+      --with-memory                                  Inject relevant CM (cass-memory) rules above the message before sending. Optional with --robot-send, --robot-bulk-assign and --robot-spawn --spawn-assign-work (each fresh assignment prompt); degrades gracefully when cm is unavailable. Config: [memory] send_injection/send_max_rules/send_budget_tokens
+      --worker string                                Filter to a specific RCH worker by name. Optional with --robot-rch-workers
+      --workspace string                             Filter by workspace/project path
+      --xf-limit int                                 Max XF search results. Optional with --robot-xf-search. Example: --xf-limit=50 (default 20)
+      --xf-mode string                               XF search mode: lexical, semantic, hybrid (xf default), two-tier. Optional with --robot-xf-search
+      --xf-sort string                               XF sort order: relevance (xf default), date, date-desc, engagement. Optional with --robot-xf-search
+
+Use "ntm [command] --help" for more information about a command.

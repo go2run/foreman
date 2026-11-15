@@ -1,0 +1,2 @@
+agent advertised auth methods [oauth-personal, gemini-api-key, vertex-ai, gateway] but no matching credentials found
+hint: run `acpx config show` to locate the active config, then add `auth.oauth-personal`, `auth.gemini-api-key`, `auth.vertex-ai`, or `auth.gateway` and retry.

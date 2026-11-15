@@ -1,0 +1,25 @@
+### T3 handoff -> w_codex (not logged in), --timeout 100
+  at 25s: terminal= status=terminal_id:  error: Terminal  not found 
+  worker screen: 
+  rc=1 wall=27s
+{"success":false,"message":"Handoff failed: CAO_TERMINAL_ID not set - cannot identify the supervisor terminal for the handoff context. Run handoff from inside a CAO terminal.","pending":null}
+### T3 handoff -> w_agy (not logged in), --timeout 100
+  at 25s: terminal= status=terminal_id:  error: Terminal  not found 
+  worker screen:      ▄▀▀▄|    ▀▀▀▀▀▀|   ▀▀▀▀▀▀▀▀|  ▄▀▀    ▀▀▄|
+  rc=1 wall=365s
+{"success":false,"message":"Handoff failed: 500 Server Error: Internal Server Error for url: http://127.0.0.1:9889/sessions?provider=antigravity_cli&agent_profile=w_agy&session_name=cao-3edb65f4&working_directory=%2Ftmp%2Fcao3.N25G&idempotency_key=b4643497c18e4045b1190c03a7f0545e","pending":null}
+### T5 handoff -> OpenCode worker, task triggers a permission dialog, --timeout 70
+  at 35s: terminal=c8f7896f status=terminal_id: c8f7896f status: waiting_user_answer agent_profile: w_opencode provider: opencode_cli session_name: cao-b08
+  rc=1 wall=82s marker=no
+{"success":false,"message":"Handoff timed out after 70 seconds. Worker terminal c8f7896f was not torn down.","pending":null}
+terminal_id: c8f7896f
+### T4 handoff -> OpenCode worker, worker process killed 30s in, --timeout 120
+  at 30s: terminal=66c46106 status=terminal_id: 66c46106 status: idle agent_profile: w_opencode provider: opencode_cli session_name: cao-4db7f454 
+  pane: 
+  5s after kill: status=terminal_id: 66c46106 status: idle agent_profile: w_opencode provider: opencode_cli session_name: cao-4db7f454 
+  rc=1 wall=131s
+{"success":false,"message":"Handoff timed out after 120 seconds. Worker terminal 66c46106 was not torn down.","pending":null}
+terminal_id: 66c46106
+### leftover tmux panes
+
+[exited with code 1]

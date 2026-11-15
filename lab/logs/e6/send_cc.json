@@ -1,0 +1,1 @@
+{"success":true,"session":"labntm","prompt_preview":"Reply with exactly PONG","targets":["0"],"delivered":1,"failed":0,"cass_injection":{"enabled":true,"query":"reply exactly pong","items_found":0,"items_injected":0,"tokens_added":0,"skipped_reason":"CASS query failed: cass command not found"}}

@@ -1,0 +1,5 @@
+EXIT session=crashed status=3 signal=
+SILENT session=idle_ready
+SILENT session=on_dialog
+SILENT session=hung
+SILENT session=crashed

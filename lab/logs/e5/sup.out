@@ -1,0 +1,14 @@
+
+Agent 'code_supervisor' launching on claude_code:
+  Allowed:  @cao-mcp-server, fs_read, fs_list
+  Blocked:  Agent, Bash, BashOutput, CronCreate, CronDelete, CronList, Edit, EnterWorktree, ExitWorktree, FetchInboxMessage, GetTask, KillShell, ListAgents, Monitor, NotebookEdit, PowerShell, RemoteTrigger, ScheduleWakeup, SendFile, SendMessage, Task, TaskStop, TeamCreate, TeamDelete, WebFetch, WebSearch, Workflow, Write
+  Delegates: ALL TOOLS (unrestricted)
+  Enforcement: native (the provider refuses blocked tools)
+  Directory: /home/agent/lab-work/cao-sup
+
+  To skip this prompt next time, relaunch with --auto-approve
+  To remove all restrictions, relaunch with --yolo
+
+Session created: cao-sup1
+Terminal created: code_supervisor-ea4c
+The task is assigned to w_opencode (terminal b600dc7b) and the worker is initializing. I'm waiting for its reply to arrive in my inbox.

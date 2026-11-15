@@ -1,0 +1,1 @@
+{"success":false,"timestamp":"2026-11-12T20:15:16Z","version":"1.0.0","output_format":"json","error":"timeout after 1m30s","error_code":"TIMEOUT","hint":"Try increasing --timeout or check agent status with --robot-activity","session":"labntm","condition":"agent_ready","waited_seconds":90.0007109,"agents":[],"agents_pending":["%1"]}

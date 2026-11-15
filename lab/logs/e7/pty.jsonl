@@ -1,0 +1,8 @@
+{"driver": "pty", "scenario": "normal", "outcome": "COMPLETED", "result": "OK:ALPHA", "seconds": 3.2, "states": ["TRUST_DIALOG", "READY", "WORKING", "RESULT"]}
+{"driver": "pty", "scenario": "perm_allow", "outcome": "COMPLETED", "result": "OK:BETA", "seconds": 3.2, "states": ["TRUST_DIALOG", "READY", "WORKING", "PERMISSION_DIALOG", "WORKING", "RESULT"]}
+{"driver": "pty", "scenario": "perm_deny", "outcome": "DENIED", "result": "DENIED", "seconds": 1.7, "states": ["TRUST_DIALOG", "READY", "WORKING", "PERMISSION_DIALOG", "RESULT"]}
+{"driver": "pty", "scenario": "perm_nobody", "outcome": "STUCK_ON_DIALOG", "no_recognised_output_for_s": 4, "seconds": 5.7, "states": ["TRUST_DIALOG", "READY", "WORKING", "PERMISSION_DIALOG", "SILENT"]}
+{"driver": "pty", "scenario": "crash", "outcome": "DEAD", "exit_status": 3, "signal": null, "seconds": 2.3, "states": ["TRUST_DIALOG", "READY", "WORKING", "DEAD"]}
+{"driver": "pty", "scenario": "sigkill", "outcome": "DEAD", "exit_status": null, "signal": 9, "seconds": 2.3, "states": ["TRUST_DIALOG", "READY", "WORKING", "DEAD"]}
+{"driver": "pty", "scenario": "hang", "outcome": "HUNG", "no_recognised_output_for_s": 4, "seconds": 6.1, "states": ["TRUST_DIALOG", "READY", "WORKING", "SILENT"]}
+{"driver": "pty", "scenario": "busy_forever", "outcome": "TIMEOUT", "seconds": 12.1, "states": ["TRUST_DIALOG", "READY", "WORKING"]}

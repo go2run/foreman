@@ -1,0 +1,13 @@
+1
+delta work:2 hang
+/exit
+[1m◆ MockAgent v0.1[0m  (interactive only)
+
+┌────────────────────────────────────────┐
+│ Do you trust the files in this folder? │
+│   1. Yes, proceed    2. No, exit       │
+└────────────────────────────────────────┘
+Enter 1 or 2: 
+[2m────────────────────────────────────────────[0m
+❯ [36m⠋[0m Working… (0s · esc to interrupt)[36m⠙[0m Working… (0s · esc to interrupt)[36m⠹[0m Working… (0s · esc to interrupt)[36m⠸[0m Working… (0s · esc to interrupt)[36m⠼[0m Working… (0s · esc to interrupt)[36m⠴[0m Working… (0s · esc to interrupt)[36m⠦[0m Working… (0s · esc to interrupt)[36m⠧[0m Working… (0s · esc to interrupt)[36m⠇[0m Working… (0s · esc to interrupt)[36m⠏[0m Working… (0s · esc to interrupt)[2K⠿ Working… 
+Session terminated, killing shell... ...killed.

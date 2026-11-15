@@ -1,0 +1,65 @@
+### a. OpenCode over ACP
+a_opencode_text        rc=0     13s stdout=84B stderr=0B
+[client] session/new (running)
+PONG
+
+[done] end_turn
+a_opencode_json        rc=0      6s stdout=3726B stderr=0B
+json-rpc methods seen:       1 initialize       3 response:ok       1 session/new       1 session/prompt       3 session/update 
+final: {"stopReason":"end_turn","usage":{"inputTokens":11269,"outputTokens":4,"totalTokens":13065,"cachedReadTokens":1792},"_meta":{}}
+### b. Claude Code over ACP (adapter fetched by npx on first use)
+b_claude_text          rc=0     21s stdout=250B stderr=0B
+[client] _auth/status_update (running)
+PONG
+
+[done] end_turn
+### c. not-logged-in agents over ACP (--auth-policy fail)
+c_gemini               rc=1      6s stdout=30B stderr=277B
+agent advertised auth methods [oauth-personal, gemini-api-key, vertex-ai, gateway] but no matching credentials found
+hint: run `acpx config show` to locate the active config, then add `auth.oauth-personal`, `auth.gemini-api-key`, `auth.vertex-ai`, or `auth.gateway` and retry.
+c_agy                  rc=1      1s stdout=30B stderr=301B
+agent advertised auth methods [oauth-personal, oauth-business, gemini-api-key, agent-platform] but no matching credentials found
+hint: run `acpx config show` to locate the active config, then add `auth.oauth-personal`, `auth.oauth-business`, `auth.gemini-api-key`, or `auth.agent-platform` and retry.
+c_codex                rc=1     17s stdout=70B stderr=196B
+agent advertised auth methods [api-key, chat-gpt] but no matching credentials found
+hint: run `acpx config show` to locate the active config, then add `auth.api-key` or `auth.chat-gpt` and retry.
+### d. permission handling (task: touch a file outside the workspace)
+d1_deny_all            rc=5      6s stdout=479B stderr=0B
+  marker=no
+
+[done] end_turn
+d2_noninteractive_fail rc=5      6s stdout=479B stderr=54B
+  marker=no
+Permission prompt unavailable in non-interactive mode
+d3_approve_all         rc=0      7s stdout=533B stderr=0B
+  marker=yes
+
+[done] end_turn
+### e. response deadline (--timeout 8 on a task that sleeps 60s)
+e_timeout              rc=3     12s stdout=301B stderr=134B
+Timed out after 8000ms
+hint: increase `--timeout <seconds>` for long-running prompts, or check whether the agent/provider is stalled.
+### f. the agent process dies mid-prompt (kill -9 the ACP server after 10s)
+  killing ACP server pid(s): 13078 13096 13097 
+f_agent_killed         rc=1     10s
+ACP agent disconnected during request (process_exit, exit=null, signal=SIGKILL)
+  input: {"cwd":"/tmp/e4.NxoF"}
+  files: /tmp/e4.NxoF
+### g. persistent session: two prompts, second relies on the first
+g1_new                 rc=0      4s stdout=37B stderr=114B
+g2_turn1               rc=0      7s stdout=3B stderr=64B
+  turn1: OK 
+g3_turn2               rc=0      2s stdout=7B stderr=62B
+  turn2: BANANA 
+g4_status              rc=0      1s stdout=218B stderr=0B
+session: 2a9c1384-e8d2-40a4-aea5-2580fbdaddda
+agent: npx -y --package=opencode-ai -- opencode acp
+pid: 13529
+status: running
+model: opencode/big-pickle
+mode: -
+uptime: 00:00:09
+lastPromptTime: 2026-11-12T20:08:38.749Z
+g5_close               rc=0      1s stdout=37B stderr=0B
+
+[exited with code 0]

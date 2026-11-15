@@ -1,0 +1,20 @@
+  0.14s initialize ok: agent= {"name": "Antigravity ACP Server", "version": "1.5.7"} protocol= 1
+  0.14s   _meta.steering = null | other _meta keys: []
+  0.14s   agentCapabilities keys: ['_meta', 'auth', 'loadSession', 'load_session', 'promptCapabilities', 'sessionCapabilities', 'session_capabilities'] | authMethods: ['oauth-personal', 'oauth-business', 'gemini-api-key', 'agent-platform']
+  0.79s session/new ok 15702fd9-cc31 current model: gemini-4-argon-medium | available: ["gemini-4-argon-medium", "gemini-4-argon-high", "gemini-4-argon-low", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low", "gemini-3.8-flash-high"…
+  0.79s session/set_model gemini-3.8-flash-low -> {}
+  0.79s >>> SUPERVISOR session/prompt (5-step task)
+  0.85s progress: user message echoed 'Do exactly this. Run five shell commands, each in its OWN separate shell tool ca…'
+  3.61s progress: tool_call 'sleep 4; echo step-1' kind=execute status=in_progress
+  3.61s permission asked: sleep 4; echo step-1 -> auto allow_once
+  7.62s progress: tool finished #1 status=completed
+ 10.14s progress: tool_call 'sleep 4; echo step-2' kind=execute status=in_progress
+ 10.14s permission asked: sleep 4; echo step-2 -> auto allow_once
+ 14.16s progress: tool finished #2 status=completed
+ 15.66s >>> SUPERVISOR session/cancel
+ 15.66s <-- session/prompt #1 returned after 14.9s -> {"stopReason": "cancelled", "usage": {"inputTokens": 16598, "outputTokens": 86, "cachedReadTokens": 0, "cachedWriteTokens": 0, "thoughtTokens": 0, "totalTokens": 16684}}
+ 15.66s >>> SUPERVISOR corrective session/prompt in the same session
+ 15.69s progress: user message echoed 'STEER: SUPERVISOR CORRECTION: change of plan. Do not run any further steps. Repl…'
+ 17.35s progress: agent says 'PIVOT 2'
+ 17.35s <-- corrective prompt returned after 1.7s -> {"stopReason": "end_turn", "usage": {"inputTokens": 8580, "outputTokens": 5, "cachedReadTokens": 0, "cachedWriteTokens": 0, "thoughtTokens": 0, "totalTokens": 8585}}
+ 18.35s finished; tool calls completed=2; stream bytes=17437

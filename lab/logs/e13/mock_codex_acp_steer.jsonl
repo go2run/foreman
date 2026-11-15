@@ -1,0 +1,22 @@
+{"ev": "listening", "port": 18080, "steps": 5, "sleep": "4", "t": 0.01}
+{"ev": "GET", "path": "/v1/models", "t": 0.42}
+{"ev": "request", "rid": 1, "prompts": ["Do exactly this. Run five shell commands, each in its OWN separate shell tool call, strictly one after another (never in parallel, never combined, never in background): `sleep 4; echo step-1`, `sleep 4; echo step-2`, `sleep 4; echo step-3`, `sleep 4; echo step-4`, `sleep 4; echo step-5`. Then reply with the single word DONE."], "tool_outputs": 0, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 1.27}
+{"ev": "reply", "rid": 1, "decision": "tool step-1 via exec_command", "t": 1.27}
+{"ev": "request", "rid": 2, "prompts": ["Do exactly this. Run five shell commands, each in its OWN separate shell tool call, strictly one after another (never in parallel, never combined, never in background): `sleep 4; echo step-1`, `sleep 4; echo step-2`, `sleep 4; echo step-3`, `sleep 4; echo step-4`, `sleep 4; echo step-5`. Then reply with the single word DONE."], "tool_outputs": 1, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 5.43}
+{"ev": "reply", "rid": 2, "decision": "tool step-2 via exec_command", "t": 5.44}
+{"ev": "request", "rid": 3, "prompts": ["Do exactly this. Run five shell commands, each in its OWN separate shell tool call, strictly one after another (never in parallel, never combined, never in background): `sleep 4; echo step-1`, `sleep 4; echo step-2`, `sleep 4; echo step-3`, `sleep 4; echo step-4`, `sleep 4; echo step-5`. Then reply with the single word DONE."], "tool_outputs": 2, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 9.54}
+{"ev": "reply", "rid": 3, "decision": "tool step-3 via exec_command", "t": 9.54}
+{"ev": "request", "rid": 4, "prompts": ["Do exactly this. Run five shell commands, each in its OWN separate shell tool call, strictly one after another (never in parallel, never combined, never in background): `sleep 4; echo step-1`, `sleep 4; echo step-2`, `sleep 4; echo step-3`, `sleep 4; echo step-4`, `sleep 4; echo step-5`. Then reply with the single word DONE.", "STEER: SUPERVISOR CORRECTION: change of plan. Do not run any further steps. Reply now with the single word PIVOT followed by the number of steps you completed."], "tool_outputs": 3, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 13.65}
+{"ev": "reply", "rid": 4, "decision": "ack-steer", "t": 13.66}
+{"ev": "request", "rid": 5, "prompts": [], "tool_outputs": 0, "tools": [], "stream": true, "t": 13.77}
+{"ev": "reply", "rid": 5, "decision": "tool step-1 via shell", "t": 13.77}
+{"ev": "request", "rid": 6, "prompts": [], "tool_outputs": 1, "tools": [], "stream": true, "t": 13.79}
+{"ev": "reply", "rid": 6, "decision": "tool step-2 via shell", "t": 13.8}
+{"ev": "request", "rid": 7, "prompts": [], "tool_outputs": 2, "tools": [], "stream": true, "t": 13.82}
+{"ev": "reply", "rid": 7, "decision": "tool step-3 via shell", "t": 13.82}
+{"ev": "request", "rid": 8, "prompts": [], "tool_outputs": 3, "tools": [], "stream": true, "t": 13.85}
+{"ev": "reply", "rid": 8, "decision": "tool step-4 via shell", "t": 13.85}
+{"ev": "request", "rid": 9, "prompts": [], "tool_outputs": 4, "tools": [], "stream": true, "t": 13.88}
+{"ev": "reply", "rid": 9, "decision": "tool step-5 via shell", "t": 13.88}
+{"ev": "request", "rid": 10, "prompts": [], "tool_outputs": 5, "tools": [], "stream": true, "t": 13.9}
+{"ev": "reply", "rid": 10, "decision": "done", "t": 13.9}

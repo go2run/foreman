@@ -1,0 +1,14 @@
+{"ev": "listening", "port": 18080, "steps": 5, "sleep": "3", "t": 0.01}
+{"ev": "GET", "path": "/v1/models", "t": 0.4}
+{"ev": "request", "rid": 1, "prompts": ["Run the steps."], "tool_outputs": 0, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 0.9}
+{"ev": "reply", "rid": 1, "decision": "tool step-1 via exec_command", "t": 0.9}
+{"ev": "request", "rid": 2, "prompts": ["Run the steps."], "tool_outputs": 1, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 4.0}
+{"ev": "reply", "rid": 2, "decision": "tool step-2 via exec_command", "t": 4.01}
+{"ev": "request", "rid": 3, "prompts": ["Run the steps."], "tool_outputs": 2, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 7.08}
+{"ev": "reply", "rid": 3, "decision": "tool step-3 via exec_command", "t": 7.08}
+{"ev": "request", "rid": 4, "prompts": ["Run the steps."], "tool_outputs": 3, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 10.15}
+{"ev": "reply", "rid": 4, "decision": "tool step-4 via exec_command", "t": 10.15}
+{"ev": "request", "rid": 5, "prompts": ["Run the steps."], "tool_outputs": 4, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 13.22}
+{"ev": "reply", "rid": 5, "decision": "tool step-5 via exec_command", "t": 13.22}
+{"ev": "request", "rid": 6, "prompts": ["Run the steps."], "tool_outputs": 5, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 16.29}
+{"ev": "reply", "rid": 6, "decision": "done", "t": 16.3}

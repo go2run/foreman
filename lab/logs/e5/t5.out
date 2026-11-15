@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "message": "Handoff timed out after 70 seconds. Worker terminal c8f7896f was not torn down.",
+  "rule": null,
+  "output": null,
+  "terminal_id": "c8f7896f",
+  "job_id": null,
+  "pending": null
+}

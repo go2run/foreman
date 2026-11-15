@@ -1,0 +1,14 @@
+[client] initialize (running)
+
+[client] session/new (running)
+
+[client] _auth/status_update (running)
+
+[client] _auth/status_update (running)
+
+[client] session/set_config_option (running)
+
+[client] _auth/status_update (running)
+PONG
+
+[done] end_turn

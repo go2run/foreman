@@ -1,0 +1,21 @@
+  1.28s initialize ok: agent= {"name": "OpenCode", "version": "1.19.5"} protocol= 1
+  1.28s   _meta.steering = null | other _meta keys: []
+  1.28s   agentCapabilities keys: ['loadSession', 'mcpCapabilities', 'promptCapabilities', 'sessionCapabilities'] | authMethods: ['opencode-login']
+  1.91s session/new ok ses_e2e298530 current model: None | available: []
+  1.91s >>> SUPERVISOR session/prompt (5-step task)
+  4.20s progress: tool_call 'bash' kind=execute status=pending
+  4.20s progress: tool_call 'bash' kind=execute status=pending
+  4.38s progress: tool_call 'bash' kind=execute status=pending
+  4.59s progress: tool_call 'bash' kind=execute status=pending
+  4.82s progress: tool_call 'bash' kind=execute status=pending
+  8.26s progress: tool finished #1 status=completed
+  8.31s progress: tool finished #2 status=completed
+  8.53s progress: tool finished #3 status=completed
+  8.74s progress: tool finished #4 status=completed
+  8.98s progress: tool finished #5 status=completed
+  9.81s >>> SUPERVISOR session/cancel
+  9.85s <-- session/prompt #1 returned after 7.9s -> {"stopReason": "cancelled", "usage": {"inputTokens": 0, "outputTokens": 0, "totalTokens": 0}, "_meta": {}}
+  9.85s >>> SUPERVISOR corrective session/prompt in the same session
+ 11.53s progress: agent says 'PIVOT 5'
+ 11.53s <-- corrective prompt returned after 1.7s -> {"stopReason": "end_turn", "usage": {"inputTokens": 88, "outputTokens": 16, "totalTokens": 11881, "thoughtTokens": 1, "cachedReadTokens": 11776}, "_meta": {}}
+ 12.53s finished; tool calls completed=5; stream bytes=14193

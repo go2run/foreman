@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "message": "Successfully handed off to w_opencode (opencode_cli) in 14.80s. Worker terminal 09ff8683 was torn down.",
+  "rule": null,
+  "output": "Context                                                                                                                                                                               12,216 tokensPONG                                                                                                                                                                           6% used                                                                                                                                                                               $0.00 spent",
+  "terminal_id": "09ff8683",
+  "job_id": null,
+  "pending": null
+}

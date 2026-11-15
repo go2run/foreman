@@ -1,0 +1,2 @@
+agent advertised auth methods [api-key, chat-gpt] but no matching credentials found
+hint: run `acpx config show` to locate the active config, then add `auth.api-key` or `auth.chat-gpt` and retry.

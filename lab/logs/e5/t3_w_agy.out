@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "message": "Handoff failed: 500 Server Error: Internal Server Error for url: http://127.0.0.1:9889/sessions?provider=antigravity_cli&agent_profile=w_agy&session_name=cao-3edb65f4&working_directory=%2Ftmp%2Fcao3.N25G&idempotency_key=b4643497c18e4045b1190c03a7f0545e",
+  "rule": null,
+  "output": null,
+  "terminal_id": null,
+  "job_id": null,
+  "pending": null
+}

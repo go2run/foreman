@@ -1,0 +1,35 @@
+  0.13s <-- initialize ok
+  0.18s <-- thread/start ok thread 01a1d1d1
+  0.20s >>> SUPERVISOR turn/start 'Run the steps.'
+  0.21s <-- turn/start ok turn 01a1d1d1
+  0.23s evt thread/status/changed {"type": "active", "activeFlags": []}
+  0.23s evt turn/started 01a1d1d1
+  0.24s evt item/started userMessage [{"type": "text", "text": "Run the steps.", "text_elements": []}]
+  0.25s evt item/completed userMessage [{"type": "text", "text": "Run the steps.", "text_elements": []}]
+  0.28s evt item/started agentMessage "Starting step 1 of 5."
+  0.28s evt item/completed agentMessage "Starting step 1 of 5."
+  0.47s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-1'" status=inProgress out=''
+  3.32s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-1'" status=completed out='step-1'
+  3.37s evt item/started agentMessage "Starting step 2 of 5."
+  3.37s evt item/completed agentMessage "Starting step 2 of 5."
+  3.54s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-2'" status=inProgress out=''
+  6.39s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-2'" status=completed out='step-2'
+  7.40s >>> SUPERVISOR turn/steer with a WRONG expectedTurnId
+  7.40s evt item/started agentMessage "Starting step 3 of 5."
+  7.40s evt item/completed agentMessage "Starting step 3 of 5."
+  7.40s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-3'" status=inProgress out=''
+  7.40s <-- turn/steer ERROR {"code": -32600, "message": "expected active turn id `not-the-turn` but found `01a1d1d1-2a37-7541-95af-82747de5ed6d`"}
+  9.46s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-3'" status=completed out='step-3'
+  9.51s evt item/started agentMessage "Starting step 4 of 5."
+  9.51s evt item/completed agentMessage "Starting step 4 of 5."
+  9.74s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-4'" status=inProgress out=''
+ 12.59s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-4'" status=completed out='step-4'
+ 12.64s evt item/started agentMessage "Starting step 5 of 5."
+ 12.64s evt item/completed agentMessage "Starting step 5 of 5."
+ 12.87s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-5'" status=inProgress out=''
+ 15.73s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-5'" status=completed out='step-5'
+ 15.77s evt item/started agentMessage "DONE after 5 steps"
+ 15.77s evt item/completed agentMessage "DONE after 5 steps"
+ 15.79s evt thread/status/changed {"type": "idle"}
+ 15.79s evt turn/completed status= completed 
+ 16.34s final thread status: {"type": "idle"}

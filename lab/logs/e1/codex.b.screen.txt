@@ -1,0 +1,39 @@
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: none
+reasoning summaries: none
+session id: 01a1d158-6f87-7763-96f9-42cafe6f35f1
+--------
+user
+Reply with exactly PONG
+2026-11-12T19:59:56.382182Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+2026-11-12T19:59:56.475130Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+2026-11-12T19:59:56.724266Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+ERROR: Reconnecting... 2/5
+2026-11-12T19:59:57.196252Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+ERROR: Reconnecting... 3/5
+2026-11-12T19:59:58.109919Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+ERROR: Reconnecting... 4/5
+2026-11-12T19:59:59.800527Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+ERROR: Reconnecting... 5/5
+2026-11-12T20:00:03.271731Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket sta
+ge=Unknown
+warning: Falling back from WebSockets to HTTPS transport. unexpected status 401 Unauthorized: Missing bearer or basic au
+thentication in header, url: wss://api.openai.com/v1/responses, cf-ray: a5981ee5cda26c7b-TPE
+ERROR: Reconnecting... 1/5
+ERROR: Reconnecting... 2/5
+ERROR: Reconnecting... 3/5
+ERROR: Reconnecting... 4/5
+ERROR: Reconnecting... 5/5
+ERROR: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com
+/v1/responses, cf-ray: a5981f187e6c03ff-TPE, request id: req_4cc996a7f57649be8e6af07943ebbcb9
+ERROR: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com
+/v1/responses, cf-ray: a5981f187e6c03ff-TPE, request id: req_4cc996a7f57649be8e6af07943ebbcb9
+Pane is dead (status 1, Fri Nov 13 04:00:11 2026)

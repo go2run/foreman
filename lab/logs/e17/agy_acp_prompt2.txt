@@ -1,0 +1,20 @@
+  0.13s initialize ok: agent= {"name": "Antigravity ACP Server", "version": "1.5.7"} protocol= 1
+  0.13s   _meta.steering = null | other _meta keys: []
+  0.13s   agentCapabilities keys: ['_meta', 'auth', 'loadSession', 'load_session', 'promptCapabilities', 'sessionCapabilities', 'session_capabilities'] | authMethods: ['oauth-personal', 'oauth-business', 'gemini-api-key', 'agent-platform']
+  0.77s session/new ok 2578e6af-8500 current model: gemini-4-argon-medium | available: ["gemini-4-argon-medium", "gemini-4-argon-high", "gemini-4-argon-low", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low", "gemini-3.8-flash-high"…
+  0.77s session/set_model gemini-3.8-flash-low -> {}
+  0.77s >>> SUPERVISOR session/prompt (5-step task)
+  0.82s progress: user message echoed 'Do exactly this. Run five shell commands, each in its OWN separate shell tool ca…'
+  3.02s progress: tool_call 'sleep 4; echo step-1' kind=execute status=in_progress
+  3.02s permission asked: sleep 4; echo step-1 -> auto allow_once
+  7.04s progress: tool finished #1 status=completed
+  8.92s progress: tool_call 'sleep 4; echo step-2' kind=execute status=in_progress
+  8.92s permission asked: sleep 4; echo step-2 -> auto allow_once
+ 12.93s progress: tool finished #2 status=completed
+ 14.43s >>> SUPERVISOR second session/prompt while the first is running
+ 14.44s <-- session/prompt #1 returned after 13.7s -> {"stopReason": "end_turn", "usage": {"inputTokens": 16616, "outputTokens": 98, "cachedReadTokens": 0, "cachedWriteTokens": 0, "thoughtTokens": 0, "totalTokens": 16714}}
+ 14.70s progress: tool_call 'sleep 4; echo step-3' kind=execute status=in_progress
+ 14.70s permission asked: sleep 4; echo step-3 -> auto allow_once
+ 18.71s progress: tool finished #3 status=completed
+ 18.71s progress: user message echoed 'STEER: SUPERVISOR CORRECTION: change of plan. Do not run any further steps. Repl…'
+ 20.44s finished; tool calls completed=3; stream bytes=20306

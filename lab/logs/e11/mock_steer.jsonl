@@ -1,0 +1,10 @@
+{"ev": "listening", "port": 18080, "steps": 5, "sleep": "3", "t": 0.01}
+{"ev": "GET", "path": "/v1/models", "t": 0.42}
+{"ev": "request", "rid": 1, "prompts": ["Run the steps."], "tool_outputs": 0, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 0.85}
+{"ev": "reply", "rid": 1, "decision": "tool step-1 via exec_command", "t": 0.86}
+{"ev": "request", "rid": 2, "prompts": ["Run the steps."], "tool_outputs": 1, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 3.93}
+{"ev": "reply", "rid": 2, "decision": "tool step-2 via exec_command", "t": 3.94}
+{"ev": "request", "rid": 3, "prompts": ["Run the steps."], "tool_outputs": 2, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 7.01}
+{"ev": "reply", "rid": 3, "decision": "tool step-3 via exec_command", "t": 7.01}
+{"ev": "request", "rid": 4, "prompts": ["Run the steps.", "STEER: stop the steps and report now"], "tool_outputs": 3, "tools": ["exec_command", "write_stdin", "request_user_input", "view_image", "multi_agent_v1", "get_goal", "create_goal", "update_goal", "web_search"], "stream": true, "t": 10.09}
+{"ev": "reply", "rid": 4, "decision": "ack-steer", "t": 10.09}

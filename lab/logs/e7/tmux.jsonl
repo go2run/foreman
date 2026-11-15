@@ -1,0 +1,8 @@
+{"driver": "tmux", "scenario": "normal", "outcome": "COMPLETED", "result": "OK:ALPHA", "seconds": 3.7, "states": ["TRUST_DIALOG", "READY", "WORKING", "READY"]}
+{"driver": "tmux", "scenario": "perm_allow", "outcome": "COMPLETED", "result": "OK:BETA", "seconds": 3.7, "states": ["TRUST_DIALOG", "READY", "WORKING", "PERMISSION_DIALOG", "WORKING", "READY"]}
+{"driver": "tmux", "scenario": "perm_deny", "outcome": "DENIED", "result": "DENIED", "seconds": 2.4, "states": ["TRUST_DIALOG", "READY", "WORKING", "PERMISSION_DIALOG", "READY"]}
+{"driver": "tmux", "scenario": "perm_nobody", "outcome": "STUCK_ON_DIALOG", "screen_unchanged_for_s": 4.2, "state": "PERMISSION_DIALOG", "seconds": 6.2, "states": ["TRUST_DIALOG", "READY", "WORKING", "PERMISSION_DIALOG"]}
+{"driver": "tmux", "scenario": "crash", "outcome": "DEAD", "exit_status": "3", "signal": null, "seconds": 2.6, "states": ["TRUST_DIALOG", "READY", "WORKING"]}
+{"driver": "tmux", "scenario": "sigkill", "outcome": "DEAD", "exit_status": null, "signal": "9", "seconds": 2.6, "states": ["TRUST_DIALOG", "READY", "WORKING"]}
+{"driver": "tmux", "scenario": "hang", "outcome": "HUNG", "screen_unchanged_for_s": 4.2, "state": "UNKNOWN", "seconds": 6.8, "states": ["TRUST_DIALOG", "READY", "WORKING", "UNKNOWN"]}
+{"driver": "tmux", "scenario": "busy_forever", "outcome": "TIMEOUT", "seconds": 12.2, "states": ["TRUST_DIALOG", "READY", "WORKING"]}

@@ -1,0 +1,29 @@
+  0.12s <-- initialize ok
+  0.18s <-- thread/start ok thread 01a1d1d0
+  0.20s >>> SUPERVISOR turn/start 'Run the steps.'
+  0.21s <-- turn/start ok turn 01a1d1d0
+  0.23s evt thread/status/changed {"type": "active", "activeFlags": []}
+  0.23s evt turn/started 01a1d1d0
+  0.25s evt item/started userMessage [{"type": "text", "text": "Run the steps.", "text_elements": []}]
+  0.26s evt item/completed userMessage [{"type": "text", "text": "Run the steps.", "text_elements": []}]
+  0.28s evt item/started agentMessage "Starting step 1 of 5."
+  0.29s evt item/completed agentMessage "Starting step 1 of 5."
+  0.47s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-1'" status=inProgress out=''
+  3.33s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-1'" status=completed out='step-1'
+  3.37s evt item/started agentMessage "Starting step 2 of 5."
+  3.37s evt item/completed agentMessage "Starting step 2 of 5."
+  3.54s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-2'" status=inProgress out=''
+  6.40s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-2'" status=completed out='step-2'
+  7.40s >>> SUPERVISOR turn/steer (expectedTurnId = active turn)
+  7.40s evt item/started agentMessage "Starting step 3 of 5."
+  7.40s evt item/completed agentMessage "Starting step 3 of 5."
+  7.40s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-3'" status=inProgress out=''
+  7.41s <-- turn/steer result {"turnId": "01a1d1d0-d92a-7be2-bc7d-cd5fe1873a0f"}
+  9.47s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-3'" status=completed out='step-3'
+  9.49s evt item/started userMessage [{"type": "text", "text": "STEER: stop the steps and report now", "text_elements": []}]
+  9.49s evt item/completed userMessage [{"type": "text", "text": "STEER: stop the steps and report now", "text_elements": []}]
+  9.52s evt item/started agentMessage "ACK-STEER STEER: stop the steps and report now"
+  9.52s evt item/completed agentMessage "ACK-STEER STEER: stop the steps and report now"
+  9.54s evt thread/status/changed {"type": "idle"}
+  9.54s evt turn/completed status= completed 
+ 10.12s final thread status: {"type": "idle"}

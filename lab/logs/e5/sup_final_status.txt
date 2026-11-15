@@ -1,0 +1,14 @@
+Session:  cao-sup1
+Terminal: a72b9838
+Agent:    code_supervisor
+Provider: claude_code
+Model:    provider default
+Honored:  yes
+Status:   completed
+
+Last response:
+WORKER_SAID=PONG
+
+ID           AGENT                PROVIDER        MODEL                HONORED  STATUS         
+-----------------------------------------------------------------------------------------------
+b600dc7b     w_opencode           opencode_cli    provider default     yes      completed      

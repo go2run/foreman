@@ -1,0 +1,14 @@
+{"type":"thread.started","thread_id":"01a1d1d0-0f3c-7583-893d-963b50c93cbd"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `mock-model` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Starting step 1 of 3."}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/sh -lc 'sleep 2; echo step-1'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"/bin/sh -lc 'sleep 2; echo step-1'","aggregated_output":"step-1\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Starting step 2 of 3."}}
+{"type":"item.started","item":{"id":"item_4","type":"command_execution","command":"/bin/sh -lc 'sleep 2; echo step-2'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_4","type":"command_execution","command":"/bin/sh -lc 'sleep 2; echo step-2'","aggregated_output":"step-2\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"Starting step 3 of 3."}}
+{"type":"item.started","item":{"id":"item_6","type":"command_execution","command":"/bin/sh -lc 'sleep 2; echo step-3'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_6","type":"command_execution","command":"/bin/sh -lc 'sleep 2; echo step-3'","aggregated_output":"step-3\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_7","type":"agent_message","text":"DONE after 3 steps"}}
+{"type":"turn.completed","usage":{"input_tokens":40,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":20,"reasoning_output_tokens":0}}

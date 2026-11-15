@@ -1,0 +1,1 @@
+工作端階段閘門透過迴圈執行 GATE_TIMEOUT 次（預設為 240 次），每次等待 0.5 秒並檢查是否存在回覆檔 rep.$n，因此預設的最長等待時間為 120 秒（240 次 × 0.5 秒）。若在迴圈結束前仍未取得回覆，即判定等待過久。此時它會輸出訊息「NO SUPERVISOR REPLY. Stop here and report that you are blocked.」並以結束狀態碼 3 退出。

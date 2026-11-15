@@ -1,0 +1,17 @@
+
+Agent 'code_supervisor' launching on claude_code:
+  Allowed:  @cao-mcp-server, fs_read, fs_list
+  Blocked:  Agent, Bash, BashOutput, CronCreate, CronDelete, CronList, Edit, EnterWorktree, ExitWorktree, FetchInboxMessage, GetTask, KillShell, ListAgents, Monitor, NotebookEdit, PowerShell, RemoteTrigger, ScheduleWakeup, SendFile, SendMessage, Task, TaskStop, TeamCreate, TeamDelete, WebFetch, WebSearch, Workflow, Write
+  Delegates: ALL TOOLS (unrestricted)
+  Enforcement: native (the provider refuses blocked tools)
+  Directory: /home/agent/lab-work/cao-sup
+
+  To skip this prompt next time, relaunch with --auto-approve
+  To remove all restrictions, relaunch with --yolo
+
+Session created: cao-sup2
+Terminal created: code_supervisor-8a3d
+The handoff did not return a result within 120s. The tool moved it to the background as task k74yhubez, and I have not retried or taken any other action. I can't produce the HANDOFF_RETURNED= line yet. The result
+should arrive as a notification when the task completes, and I'll report it then. The task does not survive exiting this session.
+
+✻ Crunched for 2m 4s · done 8:30 PM · 1 MCP task still running

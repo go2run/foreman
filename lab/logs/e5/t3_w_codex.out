@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "message": "Handoff failed: CAO_TERMINAL_ID not set - cannot identify the supervisor terminal for the handoff context. Run handoff from inside a CAO terminal.",
+  "rule": null,
+  "output": null,
+  "terminal_id": null,
+  "job_id": null,
+  "pending": null
+}

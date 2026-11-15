@@ -1,0 +1,24 @@
+  0.14s <-- initialize ok
+  0.17s <-- thread/start ok thread 01a1d1d1
+  0.20s >>> SUPERVISOR turn/start 'Run the steps.'
+  0.21s <-- turn/start ok turn 01a1d1d1
+  0.23s evt thread/status/changed {"type": "active", "activeFlags": []}
+  0.23s evt turn/started 01a1d1d1
+  0.25s evt item/started userMessage [{"type": "text", "text": "Run the steps.", "text_elements": []}]
+  0.26s evt item/completed userMessage [{"type": "text", "text": "Run the steps.", "text_elements": []}]
+  0.29s evt item/started agentMessage "Starting step 1 of 5."
+  0.29s evt item/completed agentMessage "Starting step 1 of 5."
+  0.48s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-1'" status=inProgress out=''
+  3.34s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-1'" status=completed out='step-1'
+  3.39s evt item/started agentMessage "Starting step 2 of 5."
+  3.39s evt item/completed agentMessage "Starting step 2 of 5."
+  3.56s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-2'" status=inProgress out=''
+  6.42s evt item/completed commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-2'" status=completed out='step-2'
+  7.42s >>> SUPERVISOR turn/interrupt
+  7.42s evt item/started agentMessage "Starting step 3 of 5."
+  7.42s evt item/completed agentMessage "Starting step 3 of 5."
+  7.42s evt item/started commandExecution cmd="/bin/sh -lc 'sleep 3; echo step-3'" status=inProgress out=''
+  7.45s <-- turn/interrupt result {}
+  7.45s evt thread/status/changed {"type": "idle"}
+  7.45s evt turn/completed status= interrupted 
+  8.02s final thread status: {"type": "idle"}

@@ -1,0 +1,16 @@
+  0.33s initialize ok: agent= {"name": "@agentclientprotocol/codex-acp", "title": "Codex", "version": "1.13.1"} protocol= 1
+  0.33s   _meta.steering = {"supported": true} | other _meta keys: ['goal', 'jetbrains']
+  0.33s   agentCapabilities keys: ['_meta', 'auth', 'loadSession', 'mcpCapabilities', 'promptCapabilities', 'providers', 'sessionCapabilities'] | authMethods: ['api-key', 'chat-gpt']
+  0.50s session/new ok 01a1d1d4-56d5 current model: mock-model[medium] | available: ["gpt-6-astra[low]", "gpt-6-astra[medium]", "gpt-6-astra[high]", "gpt-6-astra[xhigh]", "gpt-6-astra[max]", "gpt-6-astra[ultra]", "gpt-6-sol[low]", "gpt-6-sol[medium]", "gpt-6-sol[high]", "gpt-6-sol[xh…
+  0.50s >>> SUPERVISOR session/prompt (5-step task)
+  0.93s progress: agent says 'Warning: Model metadata for `mock-model` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.'
+  0.93s progress: tool_call 'sleep 4; echo step-1' kind=execute status=in_progress
+  4.83s progress: tool finished #1 status=completed
+  5.04s progress: tool_call 'sleep 4; echo step-2' kind=execute status=in_progress
+  8.93s progress: tool finished #2 status=completed
+  9.14s progress: tool_call 'sleep 4; echo step-3' kind=execute status=in_progress
+ 10.43s >>> SUPERVISOR _session/steering
+ 10.43s <-- _session/steering -> {"outcome": "injected"}
+ 13.03s progress: tool finished #3 status=completed
+ 13.11s <-- session/prompt #1 returned after 12.6s -> {"stopReason": "end_turn", "usage": {"totalTokens": 15, "inputTokens": 10, "cachedReadTokens": 0, "outputTokens": 5, "thoughtTokens": 0}, "_meta": {"quota": {"token_count": {"totalTokens": 15, "inputT…
+ 19.11s finished; tool calls completed=3; stream bytes=18723

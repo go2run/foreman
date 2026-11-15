@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-11-12T20:13:45.9109328Z",
+  "session": "labntm",
+  "created": true,
+  "working_directory": "/home/agent/lab-work/ntm-projects/labntm",
+  "panes": [
+    {
+      "pane_id": "%0",
+      "pane_target": "0.0",
+      "window_index": 0,
+      "index": 0,
+      "title": "labntm__cc_1_haiku@low",
+      "type": "claude",
+      "variant": "haiku@low",
+      "width": 320,
+      "height": 48,
+      "command": "claude",
+      "pane_started_at": "2026-11-12T20:13:42Z"
+    },
+    {
+      "pane_id": "%1",
+      "pane_target": "0.1",
+      "window_index": 0,
+      "index": 1,
+      "title": "labntm__oc_1",
+      "type": "oc",
+      "active": true,
+      "width": 320,
+      "height": 50,
+      "command": "opencode",
+      "pane_started_at": "2026-11-12T20:13:42Z"
+    }
+  ],
+  "agent_counts": {
+    "claude": 1,
+    "codex": 0,
+    "gemini": 0,
+    "antigravity": 0,
+    "grok": 0,
+    "ollama": 0,
+    "cursor": 0,
+    "windsurf": 0,
+    "aider": 0,
+    "opencode": 1,
+    "omp": 0,
+    "total": 2
+  },
+  "agent_mail": {
+    "available": false,
+    "project_registered": false,
+    "agents_registered": 0,
+    "agents_failed": 2
+  },
+  "recovery": {
+    "enabled": true,
+    "applied": false,
+    "partial": false,
+    "warnings": []
+  }
+}

@@ -1,0 +1,5 @@
+  0.13s <-- initialize ok
+  0.18s <-- thread/start ok thread 01a1d1d1
+  0.20s >>> SUPERVISOR turn/steer while NO turn is running
+  0.21s <-- turn/steer ERROR {"code": -32600, "message": "no active turn to steer"}
+  2.20s final thread status: null

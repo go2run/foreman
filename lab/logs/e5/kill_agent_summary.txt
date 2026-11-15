@@ -1,0 +1,11 @@
+at 30s: terminal_id: 7288fca4 status: processing agent_profile: w_opencode provider: opencode_cli session_name: cao-7c4b2025 
+session=cao-7c4b2025 pane_pid=30950 (bash) children: 31111 
+killed (agent) at 32s
++3s: status=[terminal_id: 7288fca4 status: error agent_profile: w_opencode provider: opencode_cli session_name: cao-7c4b202] tmux_session=alive handoff=returned
++12s: status=[terminal_id: 7288fca4 status: error agent_profile: w_opencode provider: opencode_cli session_name: cao-7c4b202] tmux_session=alive handoff=returned
++25s: status=[terminal_id: 7288fca4 status: error agent_profile: w_opencode provider: opencode_cli session_name: cao-7c4b202] tmux_session=alive handoff=returned
+rc=1 wall=76s
+{"success":false,"message":"Handoff failed: worker errored (terminal 7288fca4 reached ERROR status). Worker terminal 7288fca4 was not torn down."}
+terminal_id: 7288fca4
+
+[exited with code 0]

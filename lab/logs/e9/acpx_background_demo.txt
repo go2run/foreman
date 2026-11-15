@@ -1,0 +1,6 @@
+DONE
+[acpx] tokens: input=99 output=4 cache_read=13056 total=13159
+acpx exit code: 0
+hello.txt: hi
+
+[exited with code 0]

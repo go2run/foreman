@@ -1,0 +1,3 @@
+  0.71s initialize ok: agent= {"name": "@agentclientprotocol/codex-acp", "title": "Codex", "version": "1.13.1"} protocol= 1
+  0.71s   _meta.steering = {"supported": true} | other _meta keys: ['goal', 'jetbrains']
+  0.71s   agentCapabilities keys: ['_meta', 'auth', 'loadSession', 'mcpCapabilities', 'promptCapabilities', 'providers', 'sessionCapabilities'] | authMethods: ['api-key', 'chat-gpt']

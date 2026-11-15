@@ -1,0 +1,22 @@
+[client] initialize (running)
+
+[client] session/new (running)
+
+[tool] bash (pending)
+  input: {"cwd":"/tmp/e4.fhjU"}
+  files: /tmp/e4.fhjU
+
+[client] session/request_permission (running)
+
+[tool] touch /tmp/e4_marker (failed)
+  kind: execute
+  input: touch /tmp/e4_marker
+  files: /tmp/e4.fhjU
+  output:
+    {
+      "error": "The user rejected permission to use this specific tool call."
+    }
+    
+    The user rejected permission to use this specific tool call.
+
+[done] end_turn

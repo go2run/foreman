@@ -1,0 +1,2 @@
+agent advertised auth methods [oauth-personal, oauth-business, gemini-api-key, agent-platform] but no matching credentials found
+hint: run `acpx config show` to locate the active config, then add `auth.oauth-personal`, `auth.oauth-business`, `auth.gemini-api-key`, or `auth.agent-platform` and retry.

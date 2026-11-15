@@ -1,0 +1,16 @@
+  0.00s >>> SUPERVISOR sends the 5-step task
+  2.67s echo of user message: 'Do exactly this. Run five shell commands, each in its OWN separate Bas'
+  2.68s progress: tool_use Bash {"command": "sleep 4; echo step-1", "description": "Sleep 4 seconds then echo step-1"}
+  6.75s progress: tool_result #1 'step-1'
+  7.49s progress: tool_use Bash {"command": "sleep 4; echo step-2", "description": "Sleep 4 seconds then echo step-2"}
+ 11.52s progress: tool_result #2 'step-2'
+ 12.26s progress: tool_use Bash {"command": "sleep 4; echo step-3", "description": "Sleep 4 seconds then echo step-3"}
+ 13.02s >>> SUPERVISOR writes a second user message to stdin (steer)
+ 16.29s progress: tool_result #3 'step-3'
+ 16.30s echo of user message: 'SUPERVISOR CORRECTION: change of plan. Do not run any further steps. R'
+ 17.12s progress: text 'PIVOT 3'
+ 17.14s RESULT #1 subtype=success turns=4 cost=$0.00726211 text='PIVOT 3'
+ 17.14s    usage in=8 cache_read=110251 cache_write=29899 out=358
+ 29.22s closing stdin; results seen=1; tool_results=3; stream bytes=32361
+ 29.76s worker stdout closed
+ 29.79s exit code 0

@@ -1,0 +1,11 @@
+at 30s: terminal_id: 8d8bc5ea status: idle agent_profile: w_opencode provider: opencode_cli session_name: cao-c21966e5 
+session=cao-c21966e5 pane_pid=26255 (bash) children: 26322 
+killed (pane) at 32s
++3s: status=[terminal_id: 8d8bc5ea status: processing agent_profile: w_opencode provider: opencode_cli session_name: cao-c2] tmux_session=gone handoff=waiting
++12s: status=[terminal_id: 8d8bc5ea status: processing agent_profile: w_opencode provider: opencode_cli session_name: cao-c2] tmux_session=gone handoff=waiting
++25s: status=[terminal_id: 8d8bc5ea status: processing agent_profile: w_opencode provider: opencode_cli session_name: cao-c2] tmux_session=gone handoff=waiting
+rc=1 wall=162s
+{"success":false,"message":"Handoff timed out after 150 seconds. Worker terminal 8d8bc5ea was not torn down."}
+terminal_id: 8d8bc5ea
+
+[exited with code 0]

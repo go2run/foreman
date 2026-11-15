@@ -1,0 +1,27 @@
+  0.14s initialize ok: agent= {"name": "Antigravity ACP Server", "version": "1.5.7"} protocol= 1
+  0.14s   _meta.steering = null | other _meta keys: []
+  0.14s   agentCapabilities keys: ['_meta', 'auth', 'loadSession', 'load_session', 'promptCapabilities', 'sessionCapabilities', 'session_capabilities'] | authMethods: ['oauth-personal', 'oauth-business', 'gemini-api-key', 'agent-platform']
+  0.90s session/new ok 284ccc1c-1889 current model: gemini-4-argon-medium | available: ["gemini-4-argon-medium", "gemini-4-argon-high", "gemini-4-argon-low", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low", "gemini-3.8-flash-high"…
+  0.90s session/set_model gemini-3.8-flash-low -> {}
+  0.90s >>> SUPERVISOR session/prompt (5-step task)
+  0.95s progress: user message echoed 'Do exactly this. Run five shell commands, each in its OWN separate shell tool ca…'
+  3.01s progress: tool_call 'sleep 4; echo step-1' kind=execute status=in_progress
+  3.01s permission asked: sleep 4; echo step-1 -> auto allow_once
+  7.03s progress: tool finished #1 status=completed
+  8.98s progress: tool_call 'sleep 4; echo step-2' kind=execute status=in_progress
+  8.98s permission asked: sleep 4; echo step-2 -> auto allow_once
+ 12.99s progress: tool finished #2 status=completed
+ 14.49s >>> SUPERVISOR _session/steering
+ 14.49s <-- _session/steering -> {"ERROR": {"code": -32601, "message": "Method not found: _session/steering"}}
+ 15.32s progress: tool_call 'sleep 4; echo step-3' kind=execute status=in_progress
+ 15.32s permission asked: sleep 4; echo step-3 -> auto allow_once
+ 19.33s progress: tool finished #3 status=completed
+ 21.40s progress: tool_call 'sleep 4; echo step-4' kind=execute status=in_progress
+ 21.40s permission asked: sleep 4; echo step-4 -> auto allow_once
+ 25.41s progress: tool finished #4 status=completed
+ 27.73s progress: tool_call 'sleep 4; echo step-5' kind=execute status=in_progress
+ 27.73s permission asked: sleep 4; echo step-5 -> auto allow_once
+ 31.74s progress: tool finished #5 status=completed
+ 33.63s progress: agent says 'DONE'
+ 33.63s <-- session/prompt #1 returned after 32.7s -> {"stopReason": "end_turn", "usage": {"inputTokens": 51369, "outputTokens": 241, "cachedReadTokens": 0, "cachedWriteTokens": 0, "thoughtTokens": 0, "totalTokens": 51610}}
+ 39.63s finished; tool calls completed=5; stream bytes=26365

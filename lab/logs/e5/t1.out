@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "message": "Successfully handed off to w_claude (claude_code) in 14.27s. Worker terminal d160f09c was torn down.",
+  "rule": null,
+  "output": "PONG",
+  "terminal_id": "d160f09c",
+  "job_id": null,
+  "pending": null
+}
