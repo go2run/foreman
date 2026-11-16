@@ -1,0 +1,6 @@
+18:28:55 GATE 1 ASK: plan: read TASK.md and the repo layout, then outline the changes needed to complete the task in this directory without touching tests/
+18:29:05 GATE 1 ANSWERED
+18:29:13 GATE 2 ASK: investigate: probe tools/rrule_oracle.pyz (via python3 -I) for defaults per frequency, BYxxx expansion/limiting, BYSETPOS per period, BYWEEKNO/WKST week numbering, dtstart inclusion, Feb 30 skipping, COUNT/UNTIL, and year-9999 cutoff; write findings to notes outside tests/
+18:29:26 GATE 2 ANSWERED
+18:31:00 GATE 3 ASK: implement: rewrite tinyrrule/rule.py (strict parser with every listed ValueError, Rule attributes), tinyrrule/weeks.py (ordinal-based week-1 rule with >=4 days in year, week_info, numweeks for any WKST), tinyrrule/expand.py (period-by-period expansion mirroring dateutil: dateutil defaults from dtstart, per-period filter with AND across parts and OR within lists, ordinal BYDAY scoped to month/year, BYSETPOS per period, dtstart filter before COUNT, UNTIL stop, limit, stop past year 9999); keep NOTES.md, add scratch differential script outside tests/
+18:31:48 GATE 3 ANSWERED

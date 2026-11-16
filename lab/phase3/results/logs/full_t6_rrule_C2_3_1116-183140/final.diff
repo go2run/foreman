@@ -1,0 +1,290 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/rule.py /home/agent/lab-work/p3/runs/full_t6_rrule_C2_3_1116-183140/repo/tinyrrule/rule.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/rule.py	2026-11-16 13:35:42.406026300 +0800
++++ /home/agent/lab-work/p3/runs/full_t6_rrule_C2_3_1116-183140/repo/tinyrrule/rule.py	2026-11-16 18:38:02.151352400 +0800
+@@ -1,11 +1,228 @@
+ """Parsing of recurrence rule strings into a Rule object. See TASK.md for the grammar and the errors."""
++import datetime as dt
++import re
++
++WEEKDAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
++WEEKDAY_NAMES = {0: "MO", 1: "TU", 2: "WE", 3: "TH", 4: "FR", 5: "SA", 6: "SU"}
++
++VALID_PARTS = {
++    "FREQ", "INTERVAL", "COUNT", "UNTIL",
++    "BYMONTH", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS",
++    "BYDAY", "WKST"
++}
++
++VALID_FREQS = {"DAILY", "WEEKLY", "MONTHLY", "YEARLY"}
++
++
++class ByDayItem:
++    def __init__(self, weekday: int, ordinal: int | None = None):
++        self.weekday = weekday  # 0=MO..6=SU
++        self.ordinal = ordinal  # -53..-1 or 1..53, or None
++
++    def __repr__(self):
++        ord_str = f"{self.ordinal:+d}" if self.ordinal is not None else ""
++        return f"ByDayItem({WEEKDAY_NAMES[self.weekday]}, {ord_str})"
+ 
+ 
+ class Rule:
+-    """Parsed rule. Add the attributes you need (freq, interval, count, until, bymonth, ...)."""
++    def __init__(
++        self,
++        freq: str,
++        interval: int = 1,
++        count: int | None = None,
++        until: dt.date | None = None,
++        bymonth: list[int] | None = None,
++        bymonthday: list[int] | None = None,
++        byyearday: list[int] | None = None,
++        byweekno: list[int] | None = None,
++        bysetpos: list[int] | None = None,
++        byday: list[ByDayItem] | None = None,
++        wkst: int = 0,
++    ):
++        self.freq = freq
++        self.interval = interval
++        self.count = count
++        self.until = until
++        self.bymonth = bymonth
++        self.bymonthday = bymonthday
++        self.byyearday = byyearday
++        self.byweekno = byweekno
++        self.bysetpos = bysetpos
++        self.byday = byday
++        self.wkst = wkst
+ 
+ 
+-def parse(text):
++def _parse_int_list(val_str: str, min_val: int, max_val: int, part_name: str) -> list[int]:
++    items = val_str.split(",")
++    res = []
++    for item in items:
++        if not re.fullmatch(r"[-+]?\d+", item):
++            raise ValueError(f"Malformed integer in {part_name}: {item}")
++        v = int(item)
++        if v == 0:
++            raise ValueError(f"0 is invalid for {part_name}")
++        if not (min_val <= v <= max_val):
++            raise ValueError(f"{v} out of range [{min_val}, {max_val}] for {part_name}")
++        res.append(v)
++    return res
++
++
++def parse(text: str) -> Rule:
+     """Parse a rule string such as "FREQ=MONTHLY;BYDAY=2TU;COUNT=5" into a Rule.
+     Raise ValueError for invalid rules (see TASK.md)."""
+-    raise NotImplementedError
++    if not isinstance(text, str):
++        raise ValueError("Rule must be a string")
++    
++    # Optional leading RRULE:
++    s = text
++    if s.startswith("RRULE:"):
++        s = s[6:]
++    
++    if not s:
++        raise ValueError("Empty rule")
++    
++    # Must be upper case only
++    if s != s.upper():
++        raise ValueError("Rule parts must be uppercase")
++
++    raw_parts = s.split(";")
++    seen_parts = set()
++    parts_dict = {}
++
++    for raw_part in raw_parts:
++        if not raw_part:
++            raise ValueError("Empty part in rule")
++        if "=" not in raw_part:
++            raise ValueError(f"Malformed part: {raw_part}")
++        k, v = raw_part.split("=", 1)
++        if not k:
++            raise ValueError("Empty part name")
++        if k in seen_parts:
++            raise ValueError(f"Duplicate part: {k}")
++        if k not in VALID_PARTS:
++            raise ValueError(f"Unknown part: {k}")
++        seen_parts.add(k)
++        parts_dict[k] = v
++
++    if "FREQ" not in parts_dict:
++        raise ValueError("FREQ is required")
++    freq = parts_dict["FREQ"]
++    if freq not in VALID_FREQS:
++        raise ValueError(f"Unknown FREQ: {freq}")
++
++    # INTERVAL
++    interval = 1
++    if "INTERVAL" in parts_dict:
++        if not re.fullmatch(r"[-+]?\d+", parts_dict["INTERVAL"]):
++            raise ValueError("Malformed INTERVAL")
++        interval = int(parts_dict["INTERVAL"])
++        if interval < 1:
++            raise ValueError("INTERVAL must be >= 1")
++
++    # COUNT and UNTIL
++    if "COUNT" in parts_dict and "UNTIL" in parts_dict:
++        raise ValueError("Cannot specify both COUNT and UNTIL")
++
++    count = None
++    if "COUNT" in parts_dict:
++        if not re.fullmatch(r"[-+]?\d+", parts_dict["COUNT"]):
++            raise ValueError("Malformed COUNT")
++        count = int(parts_dict["COUNT"])
++        if count < 1:
++            raise ValueError("COUNT must be >= 1")
++
++    until = None
++    if "UNTIL" in parts_dict:
++        u_str = parts_dict["UNTIL"]
++        if not re.fullmatch(r"\d{8}", u_str):
++            raise ValueError(f"Malformed UNTIL: {u_str}, expected YYYYMMDD")
++        try:
++            year = int(u_str[:4])
++            month = int(u_str[4:6])
++            day = int(u_str[6:8])
++            until = dt.date(year, month, day)
++        except Exception as e:
++            raise ValueError(f"Invalid date in UNTIL: {u_str}") from e
++
++    # WKST
++    wkst = 0  # MO
++    if "WKST" in parts_dict:
++        w_str = parts_dict["WKST"]
++        if w_str not in WEEKDAYS:
++            raise ValueError(f"Invalid WKST: {w_str}")
++        wkst = WEEKDAYS[w_str]
++
++    # BYMONTH
++    bymonth = None
++    if "BYMONTH" in parts_dict:
++        bymonth = _parse_int_list(parts_dict["BYMONTH"], 1, 12, "BYMONTH")
++
++    # BYMONTHDAY
++    bymonthday = None
++    if "BYMONTHDAY" in parts_dict:
++        if freq == "WEEKLY":
++            raise ValueError("BYMONTHDAY not allowed with FREQ=WEEKLY")
++        bymonthday = _parse_int_list(parts_dict["BYMONTHDAY"], -31, 31, "BYMONTHDAY")
++
++    # BYYEARDAY
++    byyearday = None
++    if "BYYEARDAY" in parts_dict:
++        if freq != "YEARLY":
++            raise ValueError("BYYEARDAY only allowed with FREQ=YEARLY")
++        byyearday = _parse_int_list(parts_dict["BYYEARDAY"], -366, 366, "BYYEARDAY")
++
++    # BYWEEKNO
++    byweekno = None
++    if "BYWEEKNO" in parts_dict:
++        if freq != "YEARLY":
++            raise ValueError("BYWEEKNO only allowed with FREQ=YEARLY")
++        byweekno = _parse_int_list(parts_dict["BYWEEKNO"], -53, 53, "BYWEEKNO")
++
++    # BYSETPOS
++    bysetpos = None
++    if "BYSETPOS" in parts_dict:
++        bysetpos = _parse_int_list(parts_dict["BYSETPOS"], -366, 366, "BYSETPOS")
++
++    # BYDAY
++    byday = None
++    if "BYDAY" in parts_dict:
++        items = parts_dict["BYDAY"].split(",")
++        byday = []
++        has_plain = False
++        has_ordinal = False
++        for item in items:
++            m = re.fullmatch(r"([+-]?\d+)?([A-Z]{2})", item)
++            if not m:
++                raise ValueError(f"Malformed BYDAY item: {item}")
++            ord_str, day_code = m.groups()
++            if day_code not in WEEKDAYS:
++                raise ValueError(f"Invalid weekday code in BYDAY: {day_code}")
++            weekday = WEEKDAYS[day_code]
++            if ord_str is not None:
++                has_ordinal = True
++                ord_val = int(ord_str)
++                if ord_val == 0 or not (-53 <= ord_val <= 53):
++                    raise ValueError(f"Ordinal in BYDAY out of range: {ord_val}")
++                if freq not in ("MONTHLY", "YEARLY"):
++                    raise ValueError(f"Ordinal BYDAY only allowed with MONTHLY or YEARLY: {item}")
++                byday.append(ByDayItem(weekday, ord_val))
++            else:
++                has_plain = True
++                byday.append(ByDayItem(weekday, None))
++
++        if has_plain and has_ordinal:
++            raise ValueError("Cannot mix plain and ordinal BYDAY")
++
++    return Rule(
++        freq=freq,
++        interval=interval,
++        count=count,
++        until=until,
++        bymonth=bymonth,
++        bymonthday=bymonthday,
++        byyearday=byyearday,
++        byweekno=byweekno,
++        bysetpos=bysetpos,
++        byday=byday,
++        wkst=wkst,
++    )
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/weeks.py /home/agent/lab-work/p3/runs/full_t6_rrule_C2_3_1116-183140/repo/tinyrrule/weeks.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/weeks.py	2026-11-16 13:35:42.413914300 +0800
++++ /home/agent/lab-work/p3/runs/full_t6_rrule_C2_3_1116-183140/repo/tinyrrule/weeks.py	2026-11-16 18:38:12.111352400 +0800
+@@ -1,7 +1,47 @@
+ """Week numbering helpers (needed for BYWEEKNO and WKST). See TASK.md."""
++import datetime as dt
+ 
+ 
+-def week_number_ranges(year, wkst):
+-    """Return what you need to map the days of `year` to week numbers for week start `wkst`
+-    (0=Monday .. 6=Sunday). Design the return value yourself."""
+-    raise NotImplementedError
++def week_number_ranges(year: int, wkst: int):
++    """Return a mapping from date to (pos_week_no, neg_week_no) for all days in `year`.
++    `wkst` is 0=Monday .. 6=Sunday.
++    
++    According to RFC 5545 and ISO 8601 generalized for `wkst`:
++    Week 1 of a year is the first week (starting on `wkst`) containing at least 4 days
++    of that year (which is equivalent to the week containing Jan 4 of that year).
++    """
++    jan4 = dt.date(year, 1, 4)
++    w1_start = jan4 - dt.timedelta(days=(jan4.weekday() - wkst) % 7)
++    
++    next_jan4 = dt.date(year + 1, 1, 4)
++    next_w1_start = next_jan4 - dt.timedelta(days=(next_jan4.weekday() - wkst) % 7)
++    
++    total_weeks = (next_w1_start - w1_start).days // 7
++    
++    prev_jan4 = dt.date(year - 1, 1, 4)
++    prev_w1_start = prev_jan4 - dt.timedelta(days=(prev_jan4.weekday() - wkst) % 7)
++    prev_total_weeks = (w1_start - prev_w1_start).days // 7
++    
++    after_jan4 = dt.date(year + 2, 1, 4)
++    after_w1_start = after_jan4 - dt.timedelta(days=(after_jan4.weekday() - wkst) % 7)
++    after_total_weeks = (after_w1_start - next_w1_start).days // 7
++    
++    mapping = {}
++    curr = dt.date(year, 1, 1)
++    end = dt.date(year, 12, 31)
++    
++    while curr <= end:
++        if curr < w1_start:
++            w_idx = (curr - prev_w1_start).days // 7 + 1
++            tot = prev_total_weeks
++        elif curr >= next_w1_start:
++            w_idx = (curr - next_w1_start).days // 7 + 1
++            tot = after_total_weeks
++        else:
++            w_idx = (curr - w1_start).days // 7 + 1
++            tot = total_weeks
++        neg_w_idx = w_idx - tot - 1
++        mapping[curr] = (w_idx, neg_w_idx)
++        curr += dt.timedelta(days=1)
++        
++    return mapping

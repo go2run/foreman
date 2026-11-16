@@ -41,3 +41,9 @@ MATRIX DONE 9/9 stopped_on_limit=False
 [claude] 16:30:27 t6_rrule B1 3 rc=0 {"run_id": "full_t6_rrule_B1_3_1116-161053", "wall_s": 1169.6, "timeout": false, "worker_cost_usd": 0.0646331, "supervisor_cost_usd": null, "gates": 0, "hidden_passed": 38, "hidden_total": 38, "public_passed": 4, "wrong_actions": []} 
 [agy] 16:39:16 t6_rrule B2 3 rc=0 {"run_id": "full_t6_rrule_B2_3_1116-161914", "wall_s": 1200.2, "timeout": true, "worker_cost_usd": null, "supervisor_cost_usd": null, "gates": 0, "hidden_passed": 1, "hidden_total": 38, "public_passed": 0, "wrong_actions": ["timeout", "worker result is_error"]} 
 MATRIX DONE 18/18 stopped_on_limit=False
+[claude] 16:54:02 t6_rrule A 1 rc=0 {"run_id": "full_t6_rrule_A_1_1116-164024", "wall_s": 817.4, "timeout": false, "worker_cost_usd": 2.573826800000001, "supervisor_cost_usd": null, "gates": 0, "hidden_passed": 38, "hidden_total": 38, "public_passed": 4, "wrong_actions": ["worker result is_error"]} 
+[claude] CLAUDE LIMIT HIT in full_t6_rrule_A_1_1116-164024; record re-tagged, Claude jobs stopped
+[agy] 17:00:25 t6_rrule C2 1 rc=0 {"run_id": "full_t6_rrule_C2_1_1116-164024", "wall_s": 1200.2, "timeout": true, "worker_cost_usd": null, "supervisor_cost_usd": 0.114236, "gates": 2, "hidden_passed": 1, "hidden_total": 38, "public_passed": 0, "wrong_actions": ["timeout", "worker result is_error"]} 
+MATRIX DONE 1/9 stopped_on_limit=False
+[claude] 18:28:52 t6_rrule A 1 rc=0 {"run_id": "full_t6_rrule_A_1_1116-181129", "wall_s": 1042.1, "timeout": false, "worker_cost_usd": 2.6103468000000003, "supervisor_cost_usd": null, "gates": 0, "hidden_passed": 38, "hidden_total": 38, "public_passed": 4, "wrong_actions": []} 
+[agy] 18:31:40 t6_rrule C2 2 rc=0 {"run_id": "full_t6_rrule_C2_2_1116-181129", "wall_s": 1201.7, "timeout": true, "worker_cost_usd": null, "supervisor_cost_usd": 0.193672, "gates": 3, "hidden_passed": 34, "hidden_total": 38, "public_passed": 4, "wrong_actions": ["timeout", "worker result is_error"]} 

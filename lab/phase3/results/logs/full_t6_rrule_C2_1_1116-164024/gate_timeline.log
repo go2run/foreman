@@ -1,0 +1,4 @@
+16:41:01 GATE 1 ASK: plan: Read existing files, understand current tests and stubs, explore dateutil rrule semantics using the oracle for edge cases, design rule parser and recurrence expander matching RFC 5545 / dateutil.rrule.
+16:41:09 GATE 1 ANSWERED
+16:41:58 GATE 2 ASK: investigate: Test oracle with various rules to verify exact dateutil semantics regarding dtstart inclusion, default BYxxx rules, INTERVAL and WKST handling, BYWEEKNO, BYSETPOS, UNTIL, limit, and year 9999 cutoff.
+16:42:07 GATE 2 ANSWERED

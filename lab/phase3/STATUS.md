@@ -94,3 +94,38 @@ cost is lower, and better than B) can only be satisfied on t6_rrule for quality,
 arms already match any strong arm on t1-t5. If B1 is as good as A everywhere except time, the
 likely verdict is negative: assistance cannot beat the cheap model alone on quality, and adds
 cost. Report that if it is what the data say.
+
+---
+
+## Paused by the user (2026-11-16 18:38 CST)
+
+The user paused phase 3 to make room for higher-priority work. Every matrix, worker and
+supervisor process was stopped and `results/STOP_CLAUDE` was restored. The in-flight C1 run
+(not recorded) and C2 run (relabelled `full_halted`) were interrupted. Neither counts, and
+both will be re-run.
+
+Opus xhigh results so far (tag `full`, t6_rrule only):
+
+| arm | hidden tests | time | cost |
+|---|---|---|---|
+| A (Opus alone) | 38/38 | 1042 s | $2.61 |
+| C2 (agy + Opus gates) | 1/38 (timeout) | 1200 s | supervisor $0.11 |
+| C2 (agy + Opus gates) | 34/38 (timeout) | 1202 s | supervisor $0.19 |
+
+One more A run reached 38/38 in 817 s for $2.57 but was cut off by the 5-hour limit (tag
+`full_limit_hit`, not counted). For comparison, B2 alone scored 1/38 three times, and B1
+alone scored 37–38/38 at close to 20 minutes.
+
+Runs remaining (21):
+- t6_rrule: A ×2, C1 ×3, C2 ×1.
+- t1–t5: A, C1 and C2, 1 run each (15 runs).
+
+After that: REPORT-3-efficiency.md and the README verdict.
+
+Resume (completed runs are skipped):
+
+```bash
+rm lab/phase3/results/STOP_CLAUDE
+python3 lab/phase3/runner/matrix.py --tag full --tasks t6_rrule --arms A,C1,C2 --runs 3
+python3 lab/phase3/runner/matrix.py --tag full --tasks t1_semver,t2_ledger,t3_calc,t4_diff,t5_toml --arms A,C1,C2 --runs 1
+```
