@@ -111,7 +111,7 @@ def write_status(tag, all_jobs):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
-    ap.add_argument("--tasks", default="t1_semver,t2_ledger,t3_calc")
+    ap.add_argument("--tasks", default="t1_semver,t2_ledger,t3_calc,t4_diff,t5_toml,t6_rrule")
     ap.add_argument("--arms", default="A,B1,B2,C1,C2")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--allow-stop", default="", help="arms allowed to run despite STOP_CLAUDE (e.g. B1)")

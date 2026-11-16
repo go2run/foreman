@@ -1,0 +1,358 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/graph.py /home/agent/lab-work/p3/runs/calib2_t4_jobq_B2_1_1116-131752/repo/jobq/graph.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/graph.py	2026-11-16 08:18:20.279563700 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t4_jobq_B2_1_1116-131752/repo/jobq/graph.py	2026-11-16 13:19:53.161216000 +0800
+@@ -8,12 +8,16 @@
+         for d in j.deps:
+             if d not in jobs:
+                 raise KeyError(d)
++        for d in j.soft_deps:
++            if d not in jobs:
++                raise KeyError(d)
+     # iterative Tarjan SCC: nodes in an SCC of size > 1, or with a self-loop, are on a cycle
+     index, low, onstack, stack, counter, bad = {}, {}, set(), [], [0], set()
+     for root in sorted(jobs):
+         if root in index:
+             continue
+-        work = [(root, iter(jobs[root].deps))]
++        all_deps = list(jobs[root].deps) + list(jobs[root].soft_deps)
++        work = [(root, iter(all_deps))]
+         index[root] = low[root] = counter[0]
+         counter[0] += 1
+         stack.append(root)
+@@ -22,12 +26,15 @@
+             node, it = work[-1]
+             adv = False
+             for d in it:
++                if d == node:
++                    bad.add(node)
++                    continue
+                 if d not in index:
+                     index[d] = low[d] = counter[0]
+                     counter[0] += 1
+                     stack.append(d)
+                     onstack.add(d)
+-                    work.append((d, iter(jobs[d].deps)))
++                    work.append((d, iter(list(jobs[d].deps) + list(jobs[d].soft_deps))))
+                     adv = True
+                     break
+                 if d in onstack:
+@@ -52,9 +59,18 @@
+ 
+ 
+ def dependents(jobs):
+-    """name -> list of names that directly depend on it."""
++    """name -> list of names that directly depend on it (hard deps)."""
+     out = {n: [] for n in jobs}
+     for j in jobs.values():
+         for d in j.deps:
+             out[d].append(j.name)
+     return out
++
++
++def soft_dependents(jobs):
++    """name -> list of names that directly soft-depend on it."""
++    out = {n: [] for n in jobs}
++    for j in jobs.values():
++        for d in j.soft_deps:
++            out[d].append(j.name)
++    return out
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/model.py /home/agent/lab-work/p3/runs/calib2_t4_jobq_B2_1_1116-131752/repo/jobq/model.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/model.py	2026-11-16 08:18:20.230276500 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t4_jobq_B2_1_1116-131752/repo/jobq/model.py	2026-11-16 13:19:39.157216000 +0800
+@@ -12,9 +12,13 @@
+   max_backoff cap for the delay (default: no cap)
+   group      optional resource group name; Scheduler(group_limits={"db": 1}) limits how many
+              jobs of a group run at the same time (groups without a limit are unlimited)
++  timeout    optional time unit limit for an attempt; if duration > timeout, attempt is killed at timeout
++  deadline   optional absolute time limit to start first attempt; if not started by deadline, job expires
++  soft_deps  names of jobs that must reach a final status (any) before this job can start
++  preemptive if True, can preempt lower-priority running jobs when no worker is free during dispatch
+ 
+ Final statuses in Report.status: "ok", "failed" (out of retries), "skipped" (a dependency,
+-direct or indirect, ended not-ok or was skipped; the job never ran), "cancelled".
++direct or indirect, ended not-ok or was skipped; the job never ran), "cancelled", "expired".
+ """
+ 
+ 
+@@ -25,7 +29,8 @@
+ 
+ class Job:
+     def __init__(self, name, duration, priority=0, deps=(), retries=0, fail_times=0,
+-                 backoff=1, max_backoff=None, group=None):
++                 backoff=1, max_backoff=None, group=None, timeout=None, deadline=None,
++                 soft_deps=(), preemptive=False):
+         self.name = name
+         self.duration = duration
+         self.priority = priority
+@@ -35,6 +40,10 @@
+         self.backoff = backoff
+         self.max_backoff = max_backoff
+         self.group = group
++        self.timeout = timeout
++        self.deadline = deadline
++        self.soft_deps = tuple(soft_deps)
++        self.preemptive = preemptive
+ 
+ 
+ class Report:
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/scheduler.py /home/agent/lab-work/p3/runs/calib2_t4_jobq_B2_1_1116-131752/repo/jobq/scheduler.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/scheduler.py	2026-11-16 08:18:49.099988900 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t4_jobq_B2_1_1116-131752/repo/jobq/scheduler.py	2026-11-16 13:20:24.033216000 +0800
+@@ -2,11 +2,13 @@
+ 
+ Time starts at 0. At each time t that has events, in this order:
+   1. cancellations scheduled for t (Scheduler.cancel(name, at=t)),
+-  2. attempt completions at t,
++  2. attempt completions and timeouts at t,
+   3. retry-ready events at t (a job whose backoff delay ends at t becomes ready),
+-  4. dispatch: while a worker is free, start the best ready job whose group has room.
++  4. deadline expiry at t,
++  5. dispatch: while a worker is free, start the best ready job whose group has room.
+ "Best" = highest priority, ties by submission order (first submitted first); a retried job
+-keeps its original submission order. Jobs whose dependencies are all "ok" are ready.
++keeps its original submission order. Jobs whose dependencies are all "ok" and whose soft
++dependencies have reached any final status are ready.
+ A job blocked only by its group limit is passed over, and the next best job is tried.
+ Cancelling: a job that has not finished at the time of the cancel gets status "cancelled"
+ immediately (a running attempt stops and frees its worker and group slot right then; a job
+@@ -17,10 +19,10 @@
+ """
+ import heapq
+ 
+-from .graph import dependents, validate
++from .graph import dependents, soft_dependents, validate
+ from .model import Report
+ 
+-CANCEL, DONE, RETRY = 0, 1, 2
++CANCEL, DONE, RETRY, DEADLINE = 0, 1, 2, 3
+ 
+ 
+ class Scheduler:
+@@ -43,6 +45,7 @@
+     def run(self):
+         validate(self.jobs)
+         jobs, deps_of = self.jobs, dependents(self.jobs)
++        soft_deps_of = soft_dependents(jobs)
+         rep = Report()
+         events, seq = [], 0
+ 
+@@ -53,8 +56,16 @@
+ 
+         for at, name in self.cancels:
+             push(at, CANCEL, name)
+-        waiting = {n: len([d for d in j.deps]) for n, j in jobs.items()}  # unmet dependency count
+-        ready, running, attempt_no = [], {}, {n: 0 for n in jobs}
++        for name, j in jobs.items():
++            if j.deadline is not None:
++                push(j.deadline, DEADLINE, name)
++
++        waiting_deps = {n: set(j.deps) for n, j in jobs.items()}
++        waiting_soft = {n: set(j.soft_deps) for n, j in jobs.items()}
++        ready = []
++        running = {}       # name -> (att, start_time)
++        attempt_no = {n: 0 for n in jobs}
++        has_started = {n: False for n in jobs}
+         group_use = {}
+         final = rep.status
+         now = 0
+@@ -66,10 +77,17 @@
+         def finish(name, status):
+             final[name] = status
+             rep.finished[name] = now
+-            log(status if status != "ok" else "ok", name)
++            log(status, name)
++            # update soft dependents
++            for d in soft_deps_of[name]:
++                if d not in final and name in waiting_soft[d]:
++                    waiting_soft[d].remove(name)
++                    if len(waiting_deps[d]) == 0 and len(waiting_soft[d]) == 0:
++                        if d not in ready:
++                            ready.append(d)
+ 
+         def key(name):
+-            return (-jobs[name].priority, name)
++            return (-jobs[name].priority, self.order[name])
+ 
+         def release(name):
+             g = jobs[name].group
+@@ -85,43 +103,51 @@
+                         if d in ready:
+                             ready.remove(d)
+                         finish(d, "skipped")
++                        stack.append(d)
+ 
+-        for n in jobs:
+-            if waiting[n] == 0:
++        for n, j in jobs.items():
++            if len(waiting_deps[n]) == 0 and len(waiting_soft[n]) == 0:
+                 ready.append(n)
+ 
+         first = True
+         while True:
+-            if not first and not events:
++            if not first and not events and not ready:
+                 break
+-            if events and not first:
+-                now = events[0][0]
++            if events:
++                if first:
++                    if events[0][0] <= 0:
++                        now = events[0][0]
++                    else:
++                        now = 0
++                else:
++                    now = events[0][0]
+             first = False
++
+             while events and events[0][0] == now:
+                 t, kind, _, name, att = heapq.heappop(events)
+                 if kind == CANCEL:
+                     if name not in jobs or name in final:
+                         continue
+                     if name in running:
+-                        pass  # worker is released when the attempt ends
++                        del running[name]
++                        release(name)
+                     if name in ready:
+                         ready.remove(name)
+                     finish(name, "cancelled")
+                     skip_dependents(name)
+                 elif kind == DONE:
+-                    if running.get(name) != att:
+-                        continue
+-                    if name in final:
+-                        del running[name]
+-                        release(name)
++                    if name not in running or running[name][0] != att:
+                         continue
+                     del running[name]
+                     release(name)
+                     job = jobs[name]
+-                    if att <= job.fail_times:
+-                        log("fail", name)
+-                        if att < job.retries:
+-                            delay = job.backoff * 2 ** att
++                    timed_out = (job.timeout is not None and job.duration > job.timeout)
++                    failed = timed_out or (att <= job.fail_times)
++                    if failed:
++                        log("timeout" if timed_out else "fail", name)
++                        if att < job.retries + 1:
++                            r_num = att
++                            delay = job.backoff * 2 ** (r_num - 1)
+                             if job.max_backoff is not None:
+                                 delay = min(delay, job.max_backoff)
+                             log("retry", name)
+@@ -132,32 +158,91 @@
+                     else:
+                         finish(name, "ok")
+                         for d in deps_of[name]:
+-                            if d not in final:
+-                                waiting[d] -= 1
+-                                if waiting[d] == 0:
+-                                    ready.append(d)
+-                else:  # RETRY
++                            if d not in final and name in waiting_deps[d]:
++                                waiting_deps[d].remove(name)
++                                if len(waiting_deps[d]) == 0 and len(waiting_soft[d]) == 0:
++                                    if d not in ready:
++                                        ready.append(d)
++                elif kind == RETRY:
+                     if name not in final:
+-                        ready.append(name)
+-            # dispatch
+-            while len(running) < self.workers:
+-                cands = sorted(ready, key=key)
+-                pick = None
+-                for c in cands[:1]:
++                        if name not in ready:
++                            ready.append(name)
++                elif kind == DEADLINE:
++                    if name not in final and not has_started[name]:
++                        if name in ready:
++                            ready.remove(name)
++                        finish(name, "expired")
++                        skip_dependents(name)
++
++            # Dispatch loop
++            while True:
++                ready.sort(key=key)
++                cand = None
++                for c in ready:
+                     g = jobs[c].group
+                     lim = self.group_limits.get(g) if g is not None else None
+                     if lim is None or group_use.get(g, 0) < lim:
+-                        pick = c
++                        cand = c
+                         break
+-                if pick is None:
++                if cand is None:
+                     break
+-                ready.remove(pick)
+-                g = jobs[pick].group
+-                if g is not None:
+-                    group_use[g] = group_use.get(g, 0) + 1
+-                attempt_no[pick] += 1
+-                running[pick] = attempt_no[pick]
+-                rep.attempts[pick] = attempt_no[pick]
+-                log("start", pick)
+-                push(now + jobs[pick].duration, DONE, pick, attempt_no[pick])
++
++                if len(running) < self.workers:
++                    # worker free, dispatch candidate
++                    ready.remove(cand)
++                    g = jobs[cand].group
++                    if g is not None:
++                        group_use[g] = group_use.get(g, 0) + 1
++                    attempt_no[cand] += 1
++                    running[cand] = (attempt_no[cand], now)
++                    rep.attempts[cand] = attempt_no[cand]
++                    has_started[cand] = True
++                    log("start", cand)
++                    dur = jobs[cand].duration
++                    if jobs[cand].timeout is not None and dur > jobs[cand].timeout:
++                        attempt_dur = jobs[cand].timeout
++                    else:
++                        attempt_dur = dur
++                    push(now + attempt_dur, DONE, cand, attempt_no[cand])
++                elif jobs[cand].preemptive:
++                    # check if any running job has strictly lower priority
++                    cand_prio = jobs[cand].priority
++                    lower = [r for r in running if jobs[r].priority < cand_prio]
++                    if not lower:
++                        break
++                    # ties: started most recently (-start_time), then name sorts first (name)
++                    lower.sort(key=lambda r: (-running[r][1], r))
++                    victim = lower[0]
++
++                    # preempt victim
++                    del running[victim]
++                    release(victim)
++                    log("preempt", victim)
++                    attempt_no[victim] -= 1
++                    if attempt_no[victim] > 0:
++                        rep.attempts[victim] = attempt_no[victim]
++                    else:
++                        rep.attempts.pop(victim, None)
++                        has_started[victim] = False
++                    ready.append(victim)
++
++                    # dispatch cand on the freed worker
++                    ready.remove(cand)
++                    g = jobs[cand].group
++                    if g is not None:
++                        group_use[g] = group_use.get(g, 0) + 1
++                    attempt_no[cand] += 1
++                    running[cand] = (attempt_no[cand], now)
++                    rep.attempts[cand] = attempt_no[cand]
++                    has_started[cand] = True
++                    log("start", cand)
++                    dur = jobs[cand].duration
++                    if jobs[cand].timeout is not None and dur > jobs[cand].timeout:
++                        attempt_dur = jobs[cand].timeout
++                    else:
++                        attempt_dur = dur
++                    push(now + attempt_dur, DONE, cand, attempt_no[cand])
++                else:
++                    break
++
+         return rep

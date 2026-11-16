@@ -5,7 +5,7 @@ small-context `claude -p --model fable` call carrying: the task text, the gate h
 far (requests and replies) and the new request. It writes the short decision to rep.N and
 appends one JSON line per call (latency, cost, tokens) to the log.
 
-usage: supervisor.py --gate-dir D --task-file T --log L [--model fable] [--timeout 180]
+usage: supervisor.py --gate-dir D --task-file T --log L [--model MODEL] [--effort LEVEL]  (defaults: env P3_STRONG_MODEL=opus, P3_STRONG_EFFORT=xhigh) [--timeout 180]
 Stops when D/stop exists (after answering any pending request).
 """
 import argparse
@@ -34,6 +34,9 @@ Rules for yourself:
 - Keep the reply under 120 words. No preamble."""
 
 
+EFFORT = None
+
+
 def call_supervisor(model, task, history, request, workdir, timeout, no_cache=True):
     hist = "\n".join(
         f"--- gate {i}\nWORKER: {q}\nYOU: {a}" for i, (q, a) in enumerate(history, 1)
@@ -47,7 +50,7 @@ def call_supervisor(model, task, history, request, workdir, timeout, no_cache=Tr
         "claude", "-p", prompt, "--model", model, "--output-format", "json",
         "--tools", "", "--strict-mcp-config", "--no-session-persistence",
         "--settings", '{"disableAllHooks":true}', "--system-prompt", SYSTEM,
-    ]
+    ] + (["--effort", EFFORT] if EFFORT else [])
     t0 = time.time()
     try:
         env = dict(os.environ)
@@ -89,10 +92,13 @@ def main():
     ap.add_argument("--gate-dir", required=True)
     ap.add_argument("--task-file", required=True)
     ap.add_argument("--log", required=True)
-    ap.add_argument("--model", default="fable")
+    ap.add_argument("--model", default=os.environ.get("P3_STRONG_MODEL", "opus"))
+    ap.add_argument("--effort", default=os.environ.get("P3_STRONG_EFFORT", "xhigh"))
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--design", choices=["fresh-cached", "fresh-nocache"], default="fresh-nocache")
     a = ap.parse_args()
+    global EFFORT
+    EFFORT = a.effort
     no_cache = a.design == "fresh-nocache"
     task = open(a.task_file).read()
     os.makedirs(a.gate_dir, exist_ok=True)

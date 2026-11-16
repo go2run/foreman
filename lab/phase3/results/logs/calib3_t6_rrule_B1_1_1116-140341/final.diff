@@ -1,0 +1,355 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/expand.py /home/agent/lab-work/p3/runs/calib3_t6_rrule_B1_1_1116-140341/repo/tinyrrule/expand.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/expand.py	2026-11-16 13:35:42.416919800 +0800
++++ /home/agent/lab-work/p3/runs/calib3_t6_rrule_B1_1_1116-140341/repo/tinyrrule/expand.py	2026-11-16 14:05:20.193693600 +0800
+@@ -1,8 +1,153 @@
+-"""Expansion of a rule into dates."""
+-from .rule import parse
++"""Expansion of a rule into dates. Semantics: see TASK.md."""
++import datetime as dt
++from calendar import isleap, monthrange
++
++from .rule import Rule, parse
++from .weeks import week_info
++
++MAX_ORDINAL = dt.date.max.toordinal()
++
++
++def _days(first, last):
++    """Dates with ordinals first..last (inclusive), clamped to 9999-12-31."""
++    return [dt.date.fromordinal(o) for o in range(first, min(last, MAX_ORDINAL) + 1)]
++
++
++def _periods(freq, dtstart, interval, wkst):
++    """Yield, for each period in order, its candidate days in ascending order."""
++    if freq == "DAILY":
++        o = dtstart.toordinal()
++        while o <= MAX_ORDINAL:
++            yield [dt.date.fromordinal(o)]
++            o += interval
++    elif freq == "WEEKLY":
++        ws = dtstart.toordinal() - (dtstart.weekday() - wkst) % 7
++        k = 0
++        while ws <= MAX_ORDINAL:
++            first = ws
++            if k == 0:  # the first period only holds the days from dtstart on
++                first = dtstart.toordinal()
++            yield _days(first, ws + 6)
++            ws += 7 * interval
++            k += 1
++    elif freq == "MONTHLY":
++        m0 = dtstart.year * 12 + dtstart.month - 1
++        k = 0
++        while True:
++            y, mo = divmod(m0 + k * interval, 12)
++            if y > 9999:
++                return
++            mo += 1
++            yield _days(dt.date(y, mo, 1).toordinal(), dt.date(y, mo, monthrange(y, mo)[1]).toordinal())
++            k += 1
++    else:  # YEARLY
++        y = dtstart.year
++        while y <= 9999:
++            yield _days(dt.date(y, 1, 1).toordinal(), dt.date(y, 12, 31).toordinal())
++            y += interval
++
++
++def _ordinal_position(d, freq, bymonth):
++    """(position, negative position) of d among the same weekday of its month
++    (MONTHLY, or YEARLY with BYMONTH) or of its year (YEARLY without BYMONTH)."""
++    if freq == "YEARLY" and bymonth is None:
++        length = 366 if isleap(d.year) else 365
++        index = d.timetuple().tm_yday
++    else:
++        length = monthrange(d.year, d.month)[1]
++        index = d.day
++    return (index - 1) // 7 + 1, -((length - index) // 7 + 1)
++
++
++def _matcher(r, dtstart):
++    """Return a predicate telling whether a candidate day passes the BY* filters."""
++    bymonth, bymonthday, byyearday = r.bymonth, r.bymonthday, r.byyearday
++    byweekno, byday, wkst = r.byweekno, r.byday, r.wkst
++    freq = r.freq
++
++    def ok(d):
++        if bymonth is not None and d.month not in bymonth:
++            return False
++        if bymonthday is not None:
++            last = monthrange(d.year, d.month)[1]
++            if d.day not in bymonthday and d.day - last - 1 not in bymonthday:
++                return False
++        if byyearday is not None:
++            yd = d.timetuple().tm_yday
++            yl = 366 if isleap(d.year) else 365
++            if yd not in byyearday and yd - yl - 1 not in byyearday:
++                return False
++        if byweekno is not None:
++            wn, nweeks = week_info(d, wkst)
++            if wn not in byweekno and wn - nweeks - 1 not in byweekno:
++                return False
++        if byday is not None:
++            matched = False
++            for wd, n in byday:
++                if d.weekday() != wd:
++                    continue
++                if n is None:
++                    matched = True
++                    break
++                pos, neg = _ordinal_position(d, freq, bymonth)
++                if n == pos or n == neg:
++                    matched = True
++                    break
++            if not matched:
++                return False
++        return True
++
++    return ok
++
++
++def _setpos(cands, positions):
++    n = len(cands)
++    picked = set()
++    for p in positions:
++        idx = p - 1 if p > 0 else n + p
++        if 0 <= idx < n:
++            picked.add(idx)
++    return [cands[i] for i in sorted(picked)]
+ 
+ 
+ def expand(rule, dtstart, limit=366):
+     """Return the list of the first `limit` occurrences (datetime.date, increasing) of `rule`
+     starting from `dtstart` (a datetime.date). `rule` is a rule string (see TASK.md)."""
+-    raise NotImplementedError
++    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
++        raise ValueError("limit must be a positive integer")
++    r = rule if isinstance(rule, Rule) else parse(rule)
++
++    bymonth, bymonthday = r.bymonth, r.bymonthday
++    byday = r.byday
++    has_day_part = any(x is not None for x in (r.byweekno, r.byyearday, bymonthday, byday))
++    if not has_day_part:  # RFC 5545 defaults derived from dtstart
++        if r.freq == "YEARLY":
++            if bymonth is None:
++                bymonth = (dtstart.month,)
++            bymonthday = (dtstart.day,)
++        elif r.freq == "MONTHLY":
++            bymonthday = (dtstart.day,)
++        elif r.freq == "WEEKLY":
++            byday = ((dtstart.weekday(), None),)
++    eff = Rule()
++    eff.__dict__.update(r.__dict__)
++    eff.bymonth, eff.bymonthday, eff.byday = bymonth, bymonthday, byday
++
++    ok = _matcher(eff, dtstart)
++    start = dtstart.toordinal()
++    results = []
++    for days in _periods(r.freq, dtstart, r.interval, r.wkst):
++        cands = [d for d in days if ok(d)]
++        if r.bysetpos is not None:
++            cands = _setpos(cands, r.bysetpos)
++        for d in cands:
++            if d.toordinal() < start:
++                continue
++            if r.until is not None and d > r.until:
++                return results
++            results.append(d)
++            if r.count is not None and len(results) >= r.count:
++                return results
++            if len(results) >= limit:
++                return results
++    return results
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/rule.py /home/agent/lab-work/p3/runs/calib3_t6_rrule_B1_1_1116-140341/repo/tinyrrule/rule.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/rule.py	2026-11-16 13:35:42.406026300 +0800
++++ /home/agent/lab-work/p3/runs/calib3_t6_rrule_B1_1_1116-140341/repo/tinyrrule/rule.py	2026-11-16 14:05:12.632939500 +0800
+@@ -1,11 +1,143 @@
+ """Parsing of recurrence rule strings into a Rule object. See TASK.md for the grammar and the errors."""
++import datetime as dt
++import re
++
++FREQS = ("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
++DAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
++KNOWN_PARTS = {
++    "FREQ", "INTERVAL", "COUNT", "UNTIL", "BYMONTH", "BYMONTHDAY", "BYYEARDAY",
++    "BYWEEKNO", "BYSETPOS", "BYDAY", "WKST",
++}
++_INT = re.compile(r"[+-]?[0-9]+")
++_BYDAY = re.compile(r"([+-]?[0-9]+)?(MO|TU|WE|TH|FR|SA|SU)")
++_UNTIL = re.compile(r"[0-9]{8}")
+ 
+ 
+ class Rule:
+-    """Parsed rule. Add the attributes you need (freq, interval, count, until, bymonth, ...)."""
++    """Parsed rule.
++
++    Attributes: freq (str), interval, count, until (date or None), wkst (0=Monday..6=Sunday).
++    The BY* attributes are None when the part is absent, otherwise a tuple of ints
++    (bymonth, bymonthday, byyearday, byweekno, bysetpos) or a tuple of (weekday, n) pairs
++    for byday, where n is None for a plain weekday entry and a signed ordinal otherwise.
++    """
++
++    def __init__(self):
++        self.freq = None
++        self.interval = 1
++        self.count = None
++        self.until = None
++        self.wkst = 0
++        self.bymonth = None
++        self.bymonthday = None
++        self.byyearday = None
++        self.byweekno = None
++        self.bysetpos = None
++        self.byday = None
++
++
++def _int_list(name, value, limit, allow_negative):
++    out = []
++    for tok in value.split(","):
++        if not _INT.fullmatch(tok):
++            raise ValueError(f"malformed {name} value: {value!r}")
++        n = int(tok)
++        if n == 0 or abs(n) > limit or (n < 0 and not allow_negative):
++            raise ValueError(f"{name} value out of range: {n}")
++        out.append(n)
++    return tuple(out)
++
++
++def _byday(value):
++    entries = []
++    for tok in value.split(","):
++        m = _BYDAY.fullmatch(tok)
++        if not m:
++            raise ValueError(f"malformed BYDAY value: {tok!r}")
++        ordinal, day = m.group(1), DAYS.index(m.group(2))
++        if ordinal is None:
++            entries.append((day, None))
++            continue
++        n = int(ordinal)
++        if n == 0 or abs(n) > 53:
++            raise ValueError(f"BYDAY ordinal out of range: {ordinal}")
++        entries.append((day, n))
++    ordinals = [n is not None for _, n in entries]
++    if any(ordinals) and not all(ordinals):
++        raise ValueError("BYDAY mixes plain and ordinal entries")
++    return tuple(entries)
+ 
+ 
+ def parse(text):
+     """Parse a rule string such as "FREQ=MONTHLY;BYDAY=2TU;COUNT=5" into a Rule.
+     Raise ValueError for invalid rules (see TASK.md)."""
+-    raise NotImplementedError
++    if not isinstance(text, str):
++        raise ValueError("rule must be a string")
++    s = text[6:] if text.startswith("RRULE:") else text
++    if not s:
++        raise ValueError("empty rule")
++
++    parts = {}
++    for piece in s.split(";"):
++        name, sep, value = piece.partition("=")
++        if not sep:
++            raise ValueError(f"malformed part: {piece!r}")
++        if name not in KNOWN_PARTS:
++            raise ValueError(f"unknown part: {name!r}")
++        if name in parts:
++            raise ValueError(f"part given twice: {name}")
++        if value == "":
++            raise ValueError(f"empty value for {name}")
++        parts[name] = value
++
++    if "FREQ" not in parts:
++        raise ValueError("FREQ is required")
++    if parts["FREQ"] not in FREQS:
++        raise ValueError(f"unknown FREQ: {parts['FREQ']!r}")
++    r = Rule()
++    r.freq = parts["FREQ"]
++
++    if "INTERVAL" in parts:
++        if not _INT.fullmatch(parts["INTERVAL"]) or int(parts["INTERVAL"]) < 1:
++            raise ValueError("INTERVAL must be an integer >= 1")
++        r.interval = int(parts["INTERVAL"])
++    if "COUNT" in parts:
++        if not _INT.fullmatch(parts["COUNT"]) or int(parts["COUNT"]) < 1:
++            raise ValueError("COUNT must be an integer >= 1")
++        r.count = int(parts["COUNT"])
++    if "UNTIL" in parts:
++        v = parts["UNTIL"]
++        if not _UNTIL.fullmatch(v):
++            raise ValueError(f"malformed UNTIL: {v!r}")
++        try:
++            r.until = dt.date(int(v[:4]), int(v[4:6]), int(v[6:8]))
++        except ValueError as exc:
++            raise ValueError(f"invalid UNTIL date: {v!r}") from exc
++    if r.count is not None and r.until is not None:
++        raise ValueError("COUNT and UNTIL are both given")
++    if "WKST" in parts:
++        if parts["WKST"] not in DAYS:
++            raise ValueError(f"unknown WKST: {parts['WKST']!r}")
++        r.wkst = DAYS.index(parts["WKST"])
++
++    if "BYMONTH" in parts:
++        r.bymonth = _int_list("BYMONTH", parts["BYMONTH"], 12, False)
++    if "BYMONTHDAY" in parts:
++        if r.freq == "WEEKLY":
++            raise ValueError("BYMONTHDAY is not allowed with FREQ=WEEKLY")
++        r.bymonthday = _int_list("BYMONTHDAY", parts["BYMONTHDAY"], 31, True)
++    if "BYYEARDAY" in parts:
++        if r.freq != "YEARLY":
++            raise ValueError("BYYEARDAY requires FREQ=YEARLY")
++        r.byyearday = _int_list("BYYEARDAY", parts["BYYEARDAY"], 366, True)
++    if "BYWEEKNO" in parts:
++        if r.freq != "YEARLY":
++            raise ValueError("BYWEEKNO requires FREQ=YEARLY")
++        r.byweekno = _int_list("BYWEEKNO", parts["BYWEEKNO"], 53, True)
++    if "BYSETPOS" in parts:
++        r.bysetpos = _int_list("BYSETPOS", parts["BYSETPOS"], 366, True)
++    if "BYDAY" in parts:
++        r.byday = _byday(parts["BYDAY"])
++        if r.freq in ("DAILY", "WEEKLY") and any(n is not None for _, n in r.byday):
++            raise ValueError("ordinal BYDAY requires FREQ=MONTHLY or FREQ=YEARLY")
++    return r
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/weeks.py /home/agent/lab-work/p3/runs/calib3_t6_rrule_B1_1_1116-140341/repo/tinyrrule/weeks.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_rrule/repo/tinyrrule/weeks.py	2026-11-16 13:35:42.413914300 +0800
++++ /home/agent/lab-work/p3/runs/calib3_t6_rrule_B1_1_1116-140341/repo/tinyrrule/weeks.py	2026-11-16 14:05:12.631191700 +0800
+@@ -1,7 +1,37 @@
+-"""Week numbering helpers (needed for BYWEEKNO and WKST). See TASK.md."""
++"""Week numbering helpers (BYWEEKNO and WKST). See TASK.md.
+ 
++Dates are handled as proleptic Gregorian ordinals (date.toordinal()), so the week
++structure of year 0 and year 10000 is computed too; that is needed for days at the
++ends of the supported range.
++"""
+ 
+-def week_number_ranges(year, wkst):
+-    """Return what you need to map the days of `year` to week numbers for week start `wkst`
+-    (0=Monday .. 6=Sunday). Design the return value yourself."""
+-    raise NotImplementedError
++
++def _jan1_ordinal(year):
++    y = year - 1
++    return 365 * y + y // 4 - y // 100 + y // 400 + 1
++
++
++def _week1_start(year, wkst):
++    """Ordinal of the first day of week 1 of `year` (wkst: 0=Monday .. 6=Sunday).
++
++    Week 1 is the first week starting on wkst with at least 4 days in the year, which is
++    the week containing January 4th."""
++    jan4 = _jan1_ordinal(year) + 3
++    weekday = (jan4 + 6) % 7  # ordinal 1 (0001-01-01) is a Monday
++    return jan4 - (weekday - wkst) % 7
++
++
++def week_info(d, wkst):
++    """Return (week_number, weeks_in_year) for the date `d`.
++
++    The year is the one whose weeks `d` belongs to, which may differ from d.year around
++    New Year. `weeks_in_year` is 52 or 53."""
++    ws = d.toordinal() - (d.weekday() - wkst) % 7  # first day of d's week
++    y = d.year
++    if ws < _week1_start(y, wkst):
++        y -= 1
++    elif ws >= _week1_start(y + 1, wkst):
++        y += 1
++    start = _week1_start(y, wkst)
++    nxt = _week1_start(y + 1, wkst)
++    return (ws - start) // 7 + 1, (nxt - start) // 7

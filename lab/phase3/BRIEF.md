@@ -2,6 +2,10 @@
 
 You are running phase 3 of a research project, autonomously and end to end. The user has approved spending usage on it and will not be watching step by step. Work in `/c/Users/s7and/repo/experiment` (a git repo on `main`).
 
+## Change on 2026-11-16
+
+The strong model is now **Claude Opus 5.5 at xhigh effort** (`--model opus --effort xhigh`), both for arm A and for the C-arm supervisor. The user's Fable access is ending. Earlier Fable runs (the pilot and the partial full run) stay on record as reference only and are not counted. All A and C runs are redone with Opus.
+
 ## Read first (briefly; do not dump whole files into your context)
 
 - `README.md`: summary, platform status, the phase 3 plan and its success criterion.
@@ -17,14 +21,14 @@ Is a cheap model, assisted by a strong model through stage gates, more efficient
 
 | Arm | Worker | Assistance |
 |---|---|---|
-| A | Claude Fable (`claude -p --model fable`) | none |
+| A | Claude Opus 5.5, xhigh effort (`claude -p --model opus --effort xhigh`) | none |
 | B1 | Claude Haiku (`--model haiku`) | none |
 | B2 | Antigravity `agy`, model `gemini-3.8-flash-low` | none |
-| C1 | Claude Haiku | Fable supervisor via stage gates |
-| C2 | Antigravity `gemini-3.8-flash-low` | Fable supervisor via stage gates |
+| C1 | Claude Haiku | Opus supervisor via stage gates |
+| C2 | Antigravity `gemini-3.8-flash-low` | Opus supervisor via stage gates |
 
 - The same task text goes to every arm. C arms get the same text plus gate instructions: before each stage (plan, investigate, implement, verify), run `gate.sh "<stage>: <what I am about to do>"` and follow the reply.
-- The supervisor must be its own automated process with a small context. It must not be you, and must not be the long main conversation, or its cost would be inflated and its latency would be yours. Build a small supervisor daemon: it watches `GATE_DIR`, and for each `req.N` it asks Fable (for example a fresh `claude -p --model fable --output-format json` call carrying the task, the gate history so far and the new request) for a short decision, then writes `rep.N`. Record every supervisor call's cost and latency. If you choose a persistent stream-json supervisor instead, justify that choice in the report.
+- The supervisor must be its own automated process with a small context. It must not be you, and must not be the long main conversation, or its cost would be inflated and its latency would be yours. Build a small supervisor daemon: it watches `GATE_DIR`, and for each `req.N` it asks Opus (for example a fresh `claude -p --model opus --effort xhigh --output-format json` call carrying the task, the gate history so far and the new request) for a short decision, then writes `rep.N`. Record every supervisor call's cost and latency. If you choose a persistent stream-json supervisor instead, justify that choice in the report.
 - Nested Claude runs: add `--settings '{"disableAllHooks":true}'`, run in a fresh working copy, and take cost from the JSON `total_cost_usd` (API-equivalent dollars, used as the cost proxy) plus token counts. For `agy`, use `--output-format json` or `stream-json` and take token usage from the result. Report Claude and Gemini costs in their own units; do not invent an exchange rate.
 - Give every arm the same tool permissions. `agy` headless needs `--dangerously-skip-permissions`; give the Claude arms an equivalent such as `--permission-mode bypassPermissions` or `--dangerously-skip-permissions`, inside the throwaway working copy only.
 - Set a per-run time limit (for example 20 minutes) and record time-outs as failures.

@@ -23,8 +23,11 @@ GATE_SH = os.path.expanduser("~/lab-work/p3/bin/gate.sh")
 sys.path.insert(0, HERE)
 from score import score  # noqa: E402
 
+# strong model for arm A and for the supervisor of C1/C2 (settings, not hardcoded)
+STRONG_MODEL = os.environ.get("P3_STRONG_MODEL", "opus")
+STRONG_EFFORT = os.environ.get("P3_STRONG_EFFORT", "xhigh")
 ARMS = {
-    "A": {"worker": "claude", "model": "fable", "supervised": False},
+    "A": {"worker": "claude", "model": STRONG_MODEL, "effort": STRONG_EFFORT, "supervised": False},
     "B1": {"worker": "claude", "model": "haiku", "supervised": False},
     "B2": {"worker": "agy", "model": "gemini-3.8-flash-low", "supervised": False},
     "C1": {"worker": "claude", "model": "haiku", "supervised": True},
@@ -33,7 +36,7 @@ ARMS = {
 # hidden/public totals fixed from the reference solutions (a crash must not shrink the total)
 SUP_DESIGN = os.environ.get("P3_SUP_DESIGN", "fresh-nocache")
 TOTALS = {"t1_semver": (12, 29), "t2_ledger": (9, 23), "t3_calc": (10, 33),
-          "t4_jobq": (9, 42), "t5_minire": (9, 47), "t6_recur": (15, 47)}
+          "t4_diff": (6, 37), "t5_toml": (8, 53), "t6_rrule": (4, 38)}
 
 BASE_PROMPT = """You are working on a small Python repository in your current directory ({repo}).
 Read TASK.md and complete the task it describes. Run the public tests with
@@ -185,7 +188,7 @@ def main():
         sup = subprocess.Popen(
             [sys.executable, os.path.join(HERE, "supervisor.py"), "--gate-dir", gdir,
              "--task-file", task_file, "--log", os.path.join(rdir, "supervisor.jsonl"),
-             "--design", SUP_DESIGN],
+             "--design", SUP_DESIGN, "--model", STRONG_MODEL, "--effort", STRONG_EFFORT],
             stdout=open(os.path.join(rdir, "supervisor.out"), "w"), stderr=subprocess.STDOUT,
             start_new_session=True)
     with open(os.path.join(rdir, "prompt.txt"), "w") as f:
@@ -195,6 +198,8 @@ def main():
         cmd = ["claude", "-p", prompt, "--model", arm["model"], "--output-format", "stream-json",
                "--verbose", "--dangerously-skip-permissions", "--strict-mcp-config",
                "--no-session-persistence", "--settings", '{"disableAllHooks":true}']
+        if arm.get("effort"):
+            cmd += ["--effort", arm["effort"]]
     else:
         cmd = ["agy", "-p", prompt, "--model", arm["model"], "--dangerously-skip-permissions",
                "--output-format", "stream-json"]
@@ -264,7 +269,8 @@ def main():
         sum(((r.get("first_attempt") or {}).get("cost_usd") or 0) for r in sup_recs)
     rec = {
         "run_id": run_id, "tag": a.tag, "arm": a.arm, "task": a.task, "idx": a.idx,
-        "worker": arm["worker"], "model": arm["model"],
+        "worker": arm["worker"], "model": arm["model"], "effort": arm.get("effort"),
+        "strong_model": STRONG_MODEL if (a.arm == "A" or arm["supervised"]) else None,
         "start": start_iso, "end": end_iso, "wall_s": wall,
         "exit_code": rc, "timeout": timed_out, "time_limit_s": a.time_limit,
         "worker_cost_usd": w.get("cost_usd"),

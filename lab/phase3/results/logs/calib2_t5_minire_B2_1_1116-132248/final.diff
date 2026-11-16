@@ -1,0 +1,762 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/api.py /home/agent/lab-work/p3/runs/calib2_t5_minire_B2_1_1116-132248/repo/minire/api.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/api.py	2026-11-16 13:14:04.642195400 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t5_minire_B2_1_1116-132248/repo/minire/api.py	2026-11-16 13:37:39.817216000 +0800
+@@ -5,13 +5,201 @@
+ 
+ 
+ class Match:
+-    pass
++    def __init__(self, pattern_obj, string, span0, caps):
++        self.re = pattern_obj
++        self.string = string
++        self._span0 = span0
++        self._caps = caps  # tuple of length pattern_obj.groups
++
++    def _resolve_index(self, index):
++        if isinstance(index, str):
++            if index not in self.re.groupindex:
++                raise IndexError("no such group")
++            return self.re.groupindex[index]
++        if not isinstance(index, int):
++            raise IndexError("bad group index")
++        if index < 0 or index > self.re.groups:
++            raise IndexError("no such group")
++        return index
++
++    def group(self, *indexes):
++        if not indexes:
++            indexes = (0,)
++        res = []
++        for idx in indexes:
++            n = self._resolve_index(idx)
++            if n == 0:
++                res.append(self.string[self._span0[0]:self._span0[1]])
++            else:
++                span = self._caps[n - 1]
++                if span is None:
++                    res.append(None)
++                else:
++                    res.append(self.string[span[0]:span[1]])
++        return res[0] if len(indexes) == 1 else tuple(res)
++
++    def groups(self, default=None):
++        res = []
++        for span in self._caps:
++            if span is None:
++                res.append(default)
++            else:
++                res.append(self.string[span[0]:span[1]])
++        return tuple(res)
++
++    def groupdict(self, default=None):
++        res = {}
++        for name, idx in self.re.groupindex.items():
++            span = self._caps[idx - 1]
++            if span is None:
++                res[name] = default
++            else:
++                res[name] = self.string[span[0]:span[1]]
++        return res
++
++    def span(self, n=0):
++        idx = self._resolve_index(n)
++        if idx == 0:
++            return self._span0
++        span = self._caps[idx - 1]
++        return span if span is not None else (-1, -1)
++
++    def start(self, n=0):
++        return self.span(n)[0]
++
++    def end(self, n=0):
++        return self.span(n)[1]
+ 
+ 
+ class Pattern:
+     def __init__(self, pattern):
+         self.pattern = pattern
+-        self._node, self.groups = parse(pattern)
++        self._node, self.groups, self.groupindex, self._flags = parse(pattern)
++
++    def match(self, s):
++        res = run(self._node, self.groups, s, 0, must_advance=False, must_end=False, flags=self._flags)
++        if res is None:
++            return None
++        end, caps = res
++        return Match(self, s, (0, end), caps)
++
++    def search(self, s):
++        n = len(s)
++        for st in range(n + 1):
++            res = run(self._node, self.groups, s, st, must_advance=False, must_end=False, flags=self._flags)
++            if res is not None:
++                end, caps = res
++                return Match(self, s, (st, end), caps)
++        return None
++
++    def fullmatch(self, s):
++        res = run(self._node, self.groups, s, 0, must_advance=False, must_end=True, flags=self._flags)
++        if res is None:
++            return None
++        end, caps = res
++        return Match(self, s, (0, end), caps)
++
++    def finditer(self, s):
++        pos = 0
++        n = len(s)
++        last_empty = False
++        while pos <= n:
++            res = run(self._node, self.groups, s, pos, must_advance=last_empty, must_end=False, flags=self._flags)
++            if res is None:
++                pos += 1
++                last_empty = False
++                continue
++            end, caps = res
++            match_obj = Match(self, s, (pos, end), caps)
++            yield match_obj
++            if end == pos:
++                last_empty = True
++            else:
++                pos = end
++                last_empty = False
++
++    def findall(self, s):
++        matches = list(self.finditer(s))
++        if self.groups == 0:
++            return [m.group(0) for m in matches]
++        elif self.groups == 1:
++            return [m.group(1) if m.group(1) is not None else "" for m in matches]
++        else:
++            return [tuple(g if g is not None else "" for g in m.groups()) for m in matches]
++
++    def sub(self, repl, s, count=0):
++        # Parse repl into pieces
++        # Pieces can be literal strings, or int group index (0 for whole match, 1..ngroups)
++        pieces = []
++        i = 0
++        L = len(repl)
++        while i < L:
++            c = repl[i]
++            if c != "\\":
++                pieces.append(c)
++                i += 1
++                continue
++            i += 1
++            if i >= L:
++                raise RegexError("trailing backslash in replacement")
++            e = repl[i]
++            i += 1
++            if e in "123456789":
++                idx = int(e)
++                if idx > self.groups:
++                    raise RegexError("invalid group reference %d" % idx)
++                pieces.append(idx)
++            elif e == "g":
++                if i >= L or repl[i] != "<":
++                    raise RegexError("missing < after \\g")
++                i += 1
++                close_pos = repl.find(">", i)
++                if close_pos < 0:
++                    raise RegexError("missing > after \\g<")
++                name_or_num = repl[i:close_pos]
++                i = close_pos + 1
++                if not name_or_num:
++                    raise RegexError("missing group name in \\g<>")
++                if name_or_num.isdigit():
++                    idx = int(name_or_num)
++                    if idx > self.groups:
++                        raise RegexError("invalid group reference %d" % idx)
++                    pieces.append(idx)
++                elif name_or_num.isidentifier():
++                    if name_or_num not in self.groupindex:
++                        raise RegexError("unknown group name %r in \\g<>" % name_or_num)
++                    pieces.append(self.groupindex[name_or_num])
++                else:
++                    raise RegexError("bad character in group name %r" % name_or_num)
++            elif e == "\\":
++                pieces.append("\\")
++            elif e == "n":
++                pieces.append("\n")
++            elif e == "t":
++                pieces.append("\t")
++            else:
++                raise RegexError("bad escape \\%s in replacement" % e)
++
++        out = []
++        last_idx = 0
++        subs_made = 0
++        if count >= 0:
++            for m in self.finditer(s):
++                if count > 0 and subs_made >= count:
++                    break
++                st, end = m.span()
++                out.append(s[last_idx:st])
++                for piece in pieces:
++                    if isinstance(piece, int):
++                        val = m.group(piece)
++                        out.append(val if val is not None else "")
++                    else:
++                        out.append(piece)
++                last_idx = end
++                subs_made += 1
++
++        out.append(s[last_idx:])
++        return "".join(out)
+ 
+ 
+ def compile(pattern):
+@@ -19,20 +207,20 @@
+ 
+ 
+ def match(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).match(s)
+ 
+ 
+ def search(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).search(s)
+ 
+ 
+ def fullmatch(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).fullmatch(s)
+ 
+ 
+ def findall(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).findall(s)
+ 
+ 
+ def sub(pattern, repl, s, count=0):
+-    raise NotImplementedError
++    return compile(pattern).sub(repl, s, count=count)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/matcher.py /home/agent/lab-work/p3/runs/calib2_t5_minire_B2_1_1116-132248/repo/minire/matcher.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/matcher.py	2026-11-16 13:14:04.647552800 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t5_minire_B2_1_1116-132248/repo/minire/matcher.py	2026-11-16 13:35:18.205216000 +0800
+@@ -1,6 +1,41 @@
+ """Backtracking matcher over the AST produced by minire.parser (see its docstring)."""
+ 
+ 
++def _fold_ascii(c):
++    o = ord(c)
++    if 65 <= o <= 90:  # 'A'-'Z'
++        return chr(o + 32)
++    return c
++
++
++def _is_word(ch):
++    if ch is None:
++        return False
++    o = ord(ch)
++    return (48 <= o <= 57) or (65 <= o <= 90) or (o == 95) or (97 <= o <= 122)
++
++
++def _char_in_class(ch, negated, items, ignore_case):
++    ch_codes = [ord(ch)]
++    if ignore_case:
++        o = ord(ch)
++        if 65 <= o <= 90:
++            ch_codes.append(o + 32)
++        elif 97 <= o <= 122:
++            ch_codes.append(o - 32)
++
++    hit = False
++    for code in ch_codes:
++        for lo, hi in items:
++            if lo <= code <= hi:
++                hit = True
++                break
++        if hit:
++            break
++
++    return (not hit) if negated else hit
++
++
+ def run(node, ngroups, s, st, must_advance, must_end=False, flags=frozenset()):
+     """Try to match `node` against string `s` starting exactly at index `st`.
+ 
+@@ -11,4 +46,199 @@
+     must backtrack for another way to match). If must_end is true, only a match with
+     end == len(s) is acceptable. `flags` is a set of the letters i, s, m (see TASK.md).
+     """
+-    raise NotImplementedError
++    ignore_case = "i" in flags
++    dot_all = "s" in flags
++    multiline = "m" in flags
++    n = len(s)
++
++    def match(node, idx, caps, cont):
++        tag = node[0]
++
++        if tag == "lit":
++            if idx < n:
++                ch = s[idx]
++                target = node[1]
++                matched = (_fold_ascii(ch) == _fold_ascii(target)) if ignore_case else (ch == target)
++                if matched:
++                    yield from cont(idx + 1, caps)
++
++        elif tag == "any":
++            if idx < n:
++                ch = s[idx]
++                if dot_all or ch != "\n":
++                    yield from cont(idx + 1, caps)
++
++        elif tag == "set":
++            if idx < n:
++                ch = s[idx]
++                if _char_in_class(ch, node[1], node[2], ignore_case):
++                    yield from cont(idx + 1, caps)
++
++        elif tag == "bol":
++            if multiline:
++                if idx == 0 or s[idx - 1] == "\n":
++                    yield from cont(idx, caps)
++            else:
++                if idx == 0:
++                    yield from cont(idx, caps)
++
++        elif tag == "eol":
++            if multiline:
++                if idx == n or s[idx] == "\n":
++                    yield from cont(idx, caps)
++            else:
++                if idx == n or (idx == n - 1 and s[idx] == "\n"):
++                    yield from cont(idx, caps)
++
++        elif tag == "bos":
++            if idx == 0:
++                yield from cont(idx, caps)
++
++        elif tag == "eos":
++            if idx == n:
++                yield from cont(idx, caps)
++
++        elif tag == "wordb":
++            negated = node[1]
++            left = _is_word(s[idx - 1] if idx > 0 else None)
++            right = _is_word(s[idx] if idx < n else None)
++            is_boundary = left != right
++            if is_boundary != negated:
++                yield from cont(idx, caps)
++
++        elif tag == "backref":
++            group_idx = node[1]
++            span = caps[group_idx - 1]
++            if span is not None:
++                g_start, g_end = span
++                ref_text = s[g_start:g_end]
++                k = len(ref_text)
++                if idx + k <= n:
++                    sub = s[idx:idx + k]
++                    matched = (_fold_ascii(sub) == _fold_ascii(ref_text)) if ignore_case else (sub == ref_text)
++                    if matched:
++                        yield from cont(idx + k, caps)
++
++        elif tag == "cat":
++            items = node[1]
++            def match_cat(i, curr_idx, curr_caps):
++                if i == len(items):
++                    yield from cont(curr_idx, curr_caps)
++                else:
++                    yield from match(items[i], curr_idx, curr_caps,
++                                     lambda next_idx, next_caps: match_cat(i + 1, next_idx, next_caps))
++            yield from match_cat(0, idx, caps)
++
++        elif tag == "alt":
++            for branch in node[1]:
++                yield from match(branch, idx, caps, cont)
++
++        elif tag == "group":
++            group_idx, body = node[1], node[2]
++            def group_cont(next_idx, next_caps):
++                new_caps = list(next_caps)
++                new_caps[group_idx - 1] = (idx, next_idx)
++                yield from cont(next_idx, tuple(new_caps))
++            yield from match(body, idx, caps, group_cont)
++
++        elif tag == "ncgroup":
++            yield from match(node[1], idx, caps, cont)
++
++        elif tag == "atomic":
++            body = node[1]
++            for next_idx, next_caps in match(body, idx, caps, lambda i, c: [(i, c)]):
++                yield from cont(next_idx, next_caps)
++                break
++
++        elif tag == "pos_la":
++            body = node[1]
++            for _, updated_caps in match(body, idx, caps, lambda i, c: [(i, c)]):
++                yield from cont(idx, updated_caps)
++                break
++
++        elif tag == "neg_la":
++            body = node[1]
++            matched = False
++            for _ in match(body, idx, caps, lambda i, c: [(i, c)]):
++                matched = True
++                break
++            if not matched:
++                yield from cont(idx, caps)
++
++        elif tag == "pos_lb":
++            body, width = node[1], node[2]
++            if idx >= width:
++                lb_st = idx - width
++                def lb_cont(i, c):
++                    if i == idx:
++                        yield (i, c)
++                for _, updated_caps in match(body, lb_st, caps, lb_cont):
++                    yield from cont(idx, updated_caps)
++                    break
++
++        elif tag == "neg_lb":
++            body, width = node[1], node[2]
++            if idx >= width:
++                lb_st = idx - width
++                def lb_cont(i, c):
++                    if i == idx:
++                        yield (i, c)
++                matched = False
++                for _ in match(body, lb_st, caps, lb_cont):
++                    matched = True
++                    break
++                if not matched:
++                    yield from cont(idx, caps)
++            else:
++                # If idx < width, lookbehind pattern cannot match preceding characters, so negative lookbehind succeeds
++                yield from cont(idx, caps)
++
++        elif tag == "rep":
++            child, lo, hi, greedy = node[1], node[2], node[3], node[4]
++
++            def match_rep(count, curr_idx, curr_caps, last_match_idx):
++                # When at least lo matches made:
++                # If greedy: try another child match first (if hi is None or count < hi, and not zero-length loop),
++                # then try cont.
++                # If lazy: try cont first, then try another child match.
++                can_recurse = (hi is None or count < hi) and (count == 0 or curr_idx > last_match_idx)
++
++                def do_cont():
++                    if count >= lo:
++                        yield from cont(curr_idx, curr_caps)
++
++                def do_more():
++                    if can_recurse:
++                        def rep_child_cont(next_idx, next_caps):
++                            yield from match_rep(count + 1, next_idx, next_caps, curr_idx)
++                        yield from match(child, curr_idx, curr_caps, rep_child_cont)
++
++                if count < lo:
++                    if hi is not None and count >= hi:
++                        return
++                    def rep_child_cont(next_idx, next_caps):
++                        yield from match_rep(count + 1, next_idx, next_caps, curr_idx)
++                    yield from match(child, curr_idx, curr_caps, rep_child_cont)
++                else:
++                    if greedy:
++                        yield from do_more()
++                        yield from do_cont()
++                    else:
++                        yield from do_cont()
++                        yield from do_more()
++
++            yield from match_rep(0, idx, caps, -1)
++
++    initial_caps = tuple(None for _ in range(ngroups))
++
++    def top_cont(end_idx, end_caps):
++        if must_advance and end_idx == st:
++            return
++        if must_end and end_idx != n:
++            return
++        yield (end_idx, end_caps)
++
++    for res in match(node, st, initial_caps, top_cont):
++        return res
++
++    return None
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/parser.py /home/agent/lab-work/p3/runs/calib2_t5_minire_B2_1_1116-132248/repo/minire/parser.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/parser.py	2026-11-16 13:14:04.653515100 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t5_minire_B2_1_1116-132248/repo/minire/parser.py	2026-11-16 13:33:55.193216000 +0800
+@@ -1,8 +1,8 @@
+-"""Pattern parser. parse(pattern) -> (node, ngroups).
++"""Pattern parser. parse(pattern) -> (node, ngroups, names, flags).
+ 
+ AST nodes are tuples:
+   ("lit", ch)                      one literal character
+-  ("any",)                         '.'  (any character except "\\n")
++  ("any",)                         '.' (any character except "\\n", or any character if 's' flag)
+   ("set", negated, items)          character class; items is a list of (lo, hi) inclusive
+                                    code point ranges (escapes like \\d are already expanded)
+   ("cat", [nodes])                 concatenation (may be empty)
+@@ -12,7 +12,14 @@
+   ("rep", node, lo, hi, greedy)    repetition; hi is None for unbounded
+   ("bol",) ("eol",)                '^' and '$'
+   ("wordb", negated)               \\b (negated False) and \\B (negated True)
+-  ("backref", index)               \\1 .. \\9
++  ("backref", index)               \\1 .. \\9 (or named backref (?P=name) resolved to index)
++  ("atomic", node)                 atomic group (?>...) and possessive quantifiers
++  ("pos_la", node)                 positive lookahead (?=...)
++  ("neg_la", node)                 negative lookahead (?!...)
++  ("pos_lb", node, width)          positive lookbehind (?<=...), width is fixed integer >= 0
++  ("neg_lb", node, width)          negative lookbehind (?<!...), width is fixed integer >= 0
++  ("bos",)                         '\\A' (beginning of string anchor)
++  ("eos",)                         '\\Z' (end of string anchor)
+ """
+ from .errors import RegexError
+ 
+@@ -38,7 +45,26 @@
+ 
+ class _P:
+     def __init__(self, s):
+-        self.s, self.i, self.ngroups, self.open = s, 0, 0, []
++        self.s = s
++        self.i = 0
++        self.flags = self._extract_leading_flags()
++        self.ngroups = 0
++        self.open = []
++        self.names = {}  # name -> index
++
++    def _extract_leading_flags(self):
++        flags = set()
++        while self.s.startswith("(?i", self.i) or self.s.startswith("(?s", self.i) or self.s.startswith("(?m", self.i):
++            j = self.s.find(")", self.i)
++            if j < 0:
++                raise RegexError("missing )")
++            chars = self.s[self.i + 2:j]
++            for c in chars:
++                if c not in ("i", "s", "m"):
++                    raise RegexError("unsupported flag %r" % c)
++                flags.add(c)
++            self.i = j + 1
++        return flags
+ 
+     def peek(self):
+         return self.s[self.i] if self.i < len(self.s) else None
+@@ -58,32 +84,42 @@
+ 
+     def quantified(self):
+         atom = self.atom()
+-        if True:
+-            c = self.peek()
+-            if c == "*":
+-                lo, hi = 0, None
+-            elif c == "+":
+-                lo, hi = 1, None
+-            elif c == "?":
+-                lo, hi = 0, 1
+-            elif c == "{":
+-                br = self.brace()
+-                if br is None:
+-                    return atom
+-                lo, hi = br
+-                self.i -= 1  # brace() consumed through '}', compensate for the common += 1
+-            else:
++        c = self.peek()
++        if c == "*":
++            lo, hi = 0, None
++        elif c == "+":
++            lo, hi = 1, None
++        elif c == "?":
++            lo, hi = 0, 1
++        elif c == "{":
++            br = self.brace()
++            if br is None:
+                 return atom
+-            if atom[0] in ("bol", "eol", "wordb"):
+-                raise RegexError("nothing to repeat")
++            lo, hi = br
++            self.i -= 1  # brace() consumed through '}', compensate for the common += 1
++        else:
++            return atom
++
++        if atom[0] in ("bol", "eol", "wordb", "bos", "eos", "pos_la", "neg_la", "pos_lb", "neg_lb"):
++            raise RegexError("nothing to repeat")
++        self.i += 1
++
++        greedy = True
++        possessive = False
++        if self.peek() == "?":
++            greedy = False
++            self.i += 1
++        elif self.peek() == "+":
++            possessive = True
+             self.i += 1
+-            greedy = True
+-            if self.peek() == "?":
+-                greedy = False
+-                self.i += 1
+-            if hi is not None and lo > hi:
+-                raise RegexError("min repeat greater than max repeat")
+-            return ("rep", atom, lo, hi, greedy)
++
++        if hi is not None and lo > hi:
++            raise RegexError("min repeat greater than max repeat")
++
++        rep_node = ("rep", atom, lo, hi, greedy)
++        if possessive:
++            return ("atomic", rep_node)
++        return rep_node
+ 
+     def brace(self):
+         """At '{'. If it is a valid quantifier {m} {m,} {m,n} {,n}, consume it and return (lo, hi);
+@@ -107,7 +143,7 @@
+         c = self.s[self.i]
+         if c in "*+?":
+             raise RegexError("nothing to repeat")
+-        if c == "{" :
++        if c == "{":
+             self.i += 1
+             return ("lit", "{")
+         self.i += 1
+@@ -126,13 +162,90 @@
+         return ("lit", c)
+ 
+     def group(self):
+-        if self.s.startswith("?:", self.i):
+-            self.i += 2
+-            node = self.alt()
+-            self.close()
+-            return ("ncgroup", node)
++        # Lookahead / Lookbehind / Atomic / Named group / Non-capturing group / Leading flag error
+         if self.peek() == "?":
+-            raise RegexError("unsupported group syntax")
++            self.i += 1
++            c = self.peek()
++            if c == ":":
++                self.i += 1
++                node = self.alt()
++                self.close()
++                return ("ncgroup", node)
++            elif c == "=":
++                self.i += 1
++                node = self.alt()
++                self.close()
++                return ("pos_la", node)
++            elif c == "!":
++                self.i += 1
++                node = self.alt()
++                self.close()
++                return ("neg_la", node)
++            elif c == ">":
++                self.i += 1
++                node = self.alt()
++                self.close()
++                return ("atomic", node)
++            elif c == "<":
++                self.i += 1
++                if self.peek() == "=":
++                    self.i += 1
++                    node = self.alt()
++                    self.close()
++                    w = self._check_lookbehind_fixed_width(node)
++                    return ("pos_lb", node, w)
++                elif self.peek() == "!":
++                    self.i += 1
++                    node = self.alt()
++                    self.close()
++                    w = self._check_lookbehind_fixed_width(node)
++                    return ("neg_lb", node, w)
++                else:
++                    raise RegexError("unsupported group syntax (?<")
++            elif c == "P":
++                self.i += 1
++                next_c = self.peek()
++                if next_c == "<":
++                    self.i += 1
++                    j = self.s.find(">", self.i)
++                    if j < 0:
++                        raise RegexError("missing >, unterminated name")
++                    name = self.s[self.i:j]
++                    if not name.isidentifier():
++                        raise RegexError("bad character in group name %r" % name)
++                    if name in self.names:
++                        raise RegexError("redefinition of group name %r" % name)
++                    self.i = j + 1
++                    self.ngroups += 1
++                    idx = self.ngroups
++                    self.names[name] = idx
++                    self.open.append(idx)
++                    node = self.alt()
++                    self.close()
++                    self.open.pop()
++                    return ("group", idx, node)
++                elif next_c == "=":
++                    self.i += 1
++                    j = self.s.find(")", self.i)
++                    if j < 0:
++                        raise RegexError("missing ), unterminated name")
++                    name = self.s[self.i:j]
++                    if not name.isidentifier():
++                        raise RegexError("bad character in group name %r" % name)
++                    if name not in self.names:
++                        raise RegexError("unknown group name %r" % name)
++                    idx = self.names[name]
++                    if idx in self.open:
++                        raise RegexError("cannot refer to open group %r" % name)
++                    self.i = j + 1
++                    return ("backref", idx)
++                else:
++                    raise RegexError("bad (?P...) group syntax")
++            elif c in ("i", "s", "m"):
++                raise RegexError("flag (?%s) not at start of expression" % c)
++            else:
++                raise RegexError("unsupported group syntax")
++
+         self.ngroups += 1
+         idx = self.ngroups
+         self.open.append(idx)
+@@ -141,6 +254,34 @@
+         self.open.pop()
+         return ("group", idx, node)
+ 
++    def _check_lookbehind_fixed_width(self, node):
++        tag = node[0]
++        if tag in ("lit", "any", "set"):
++            return 1
++        if tag in ("bol", "eol", "bos", "eos", "wordb", "pos_la", "neg_la", "pos_lb", "neg_lb"):
++            return 0
++        if tag in ("group", "ncgroup", "atomic"):
++            return self._check_lookbehind_fixed_width(node[-1])
++        if tag == "cat":
++            w = 0
++            for child in node[1]:
++                w += self._check_lookbehind_fixed_width(child)
++            return w
++        if tag == "alt":
++            widths = [self._check_lookbehind_fixed_width(branch) for branch in node[1]]
++            if len(set(widths)) != 1:
++                raise RegexError("look-behind requires fixed-width pattern")
++            return widths[0]
++        if tag == "rep":
++            child, lo, hi, _ = node[1], node[2], node[3], node[4]
++            if lo != hi or hi is None:
++                raise RegexError("look-behind requires fixed-width pattern")
++            w_child = self._check_lookbehind_fixed_width(child)
++            return lo * w_child
++        if tag == "backref":
++            raise RegexError("look-behind requires fixed-width pattern (no back references)")
++        raise RegexError("look-behind requires fixed-width pattern")
++
+     def close(self):
+         if self.peek() != ")":
+             raise RegexError("missing )")
+@@ -151,6 +292,10 @@
+             raise RegexError("trailing backslash")
+         c = self.s[self.i]
+         self.i += 1
++        if c == "A":
++            return ("bos",)
++        if c == "Z":
++            return ("eos",)
+         if c in CLASS_ESC:
+             return ("set", False, list(CLASS_ESC[c]))
+         if c == "b":
+@@ -223,4 +368,4 @@
+     node = p.alt()
+     if p.i < len(pattern):
+         raise RegexError("unbalanced parenthesis")
+-    return node, p.ngroups
++    return node, p.ngroups, p.names, frozenset(p.flags)

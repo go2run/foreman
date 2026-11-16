@@ -1,0 +1,4 @@
+You are working on a small Python repository in your current directory (/home/agent/lab-work/p3/runs/calib3_t4_wrap_B2_1_1116-134724/repo).
+Read TASK.md and complete the task it describes. Run the public tests with
+`python3 -m unittest discover -s tests`. Do not modify anything under tests/. Work only inside
+this directory. When you are finished, reply with a short summary of what you changed.

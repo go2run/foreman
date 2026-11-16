@@ -1,0 +1,344 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/calendar.py /home/agent/lab-work/p3/runs/calib2_t6_recur_B2_1_1116-133829/repo/recur/calendar.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/calendar.py	2026-11-16 08:16:27.405709700 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t6_recur_B2_1_1116-133829/repo/recur/calendar.py	2026-11-16 13:41:44.497216000 +0800
+@@ -5,25 +5,58 @@
+ 
+ 
+ class Event:
+-    def __init__(self, event_id, title, start, minutes, rule=None, exdates=()):
++    def __init__(self, event_id, title, start, minutes, rule=None, exdates=(), rdates=(), overrides=None):
+         """start: datetime of the first occurrence; minutes: duration (positive int);
+-        rule: rule string or None (single event); exdates: dates (datetime.date) that are skipped."""
++        rule: rule string or None (single event); exdates: dates (datetime.date) that are skipped;
++        rdates: collection of dates (datetime.date) on which the event also occurs;
++        overrides: dict mapping date (datetime.date) to new occurrence datetime."""
+         self.id = event_id
+         self.title = title
+         self.start = start
+         self.minutes = minutes
+         self.rule = parse_rule(rule) if rule else None
+         self.exdates = set(exdates)
++        self.rdates = set(rdates)
++        self.overrides = dict(overrides) if overrides else {}
+ 
+     def occurrence_starts(self):
+-        """Yield start datetimes in increasing order (infinite for rules without COUNT/UNTIL)."""
+-        if self.rule is None:
+-            if self.start.date() not in self.exdates:
+-                yield self.start
+-            return
++        """Yield un-overridden start datetimes in increasing order (infinite for rules without COUNT/UNTIL).
++        Yields rule dates and rdates merged in increasing order (still ignoring overrides)."""
+         t = self.start.time()
+-        for d in self.rule.generate(self.start.date(), self.exdates):
+-            yield dt.datetime.combine(d, t)
++        r_dates_remaining = sorted(d for d in self.rdates if d not in self.exdates)
++        r_idx = 0
++        n_r = len(r_dates_remaining)
++
++        if self.rule is None:
++            # Single event produces self.start.date() if not in exdates
++            base_dates = [self.start.date()] if self.start.date() not in self.exdates else []
++            gen = iter(base_dates)
++        else:
++            gen = self.rule.generate(self.start.date(), skip=self.exdates)
++
++        # Merge generator from rule (or single event) with r_dates_remaining in increasing order, without duplicates
++        next_rule_date = next(gen, None)
++        while next_rule_date is not None or r_idx < n_r:
++            if next_rule_date is not None and r_idx < n_r:
++                r_date = r_dates_remaining[r_idx]
++                if next_rule_date < r_date:
++                    yield dt.datetime.combine(next_rule_date, t)
++                    next_rule_date = next(gen, None)
++                elif r_date < next_rule_date:
++                    yield dt.datetime.combine(r_date, t)
++                    r_idx += 1
++                else:
++                    # equal: date produced by both rule and rdates occurs only once
++                    yield dt.datetime.combine(next_rule_date, t)
++                    next_rule_date = next(gen, None)
++                    r_idx += 1
++            elif next_rule_date is not None:
++                yield dt.datetime.combine(next_rule_date, t)
++                next_rule_date = next(gen, None)
++            else:
++                yield dt.datetime.combine(r_dates_remaining[r_idx], t)
++                r_idx += 1
++
+ 
+ 
+ class Calendar:
+@@ -46,13 +79,25 @@
+         out = []
+         for ev in self.events.values():
+             length = dt.timedelta(minutes=ev.minutes)
++            max_override_date = max(ev.overrides.keys()) if ev.overrides else None
++
+             for s in ev.occurrence_starts():
+-                if s > end:
++                orig_d = s.date()
++                if orig_d in ev.overrides:
++                    eff_s = ev.overrides[orig_d]
++                else:
++                    eff_s = s
++                    if s > end and (max_override_date is None or orig_d > max_override_date):
++                        break
++
++                eff_e = eff_s + length
++                if eff_s < end and eff_e > start:
++                    out.append((eff_s, eff_e, ev.id, ev.title))
++
++                if max_override_date is not None and orig_d > max_override_date and s > end:
+                     break
+-                e = s + length
+-                if e >= start:
+-                    out.append((s, e, ev.id, ev.title))
+-        out.sort(key=lambda o: o[0])
++
++        out.sort(key=lambda o: (o[0], o[2]))
+         return out
+ 
+     def conflicts(self, start, end):
+@@ -65,10 +110,63 @@
+         for i in range(len(occ)):
+             for j in range(i + 1, len(occ)):
+                 a, b = occ[i], occ[j]
+-                if b[0] > a[1]:
++                if b[0] >= a[1]:
++                    # because occ is sorted by start time, but note:
++                    # an earlier start could have a very long duration that overlaps subsequent ones.
++                    # However, if b[0] >= a[1], a cannot overlap b. But wait! Can a later j overlap a?
++                    # No, because b[0] is increasing with j. If b_j[0] >= a[1], then all subsequent k > j
++                    # will have start_k >= start_j >= a[1], so none of them can overlap a either!
++                    # So breaking here for j when b[0] >= a[1] is safe!
+                     continue
+                 lo, hi = max(a[0], b[0]), min(a[1], b[1])
+-                ids = (a[2], b[2])
+-                out.append((ids[0], ids[1], lo, hi))
++                if lo < hi:
++                    id_a, id_b = sorted([a[2], b[2]])
++                    out.append((id_a, id_b, lo, hi))
+         out.sort(key=lambda c: (c[2], c[0], c[1]))
+         return out
++
++    def free_slots(self, start, end, min_minutes=1):
++        """The free time inside [start, end): the gaps not covered by any occurrence
++        (occurrences that touch or overlap form one busy block; occurrences are clipped to the window),
++        as a sorted list of (gap_start, gap_end) keeping only gaps of at least min_minutes minutes."""
++        if start >= end:
++            return []
++        min_delta = dt.timedelta(minutes=min_minutes)
++        occ = self.occurrences(start, end)
++        
++        # Merge overlapping/touching busy intervals clipped to [start, end)
++        busy_intervals = []
++        for s, e, _, _ in occ:
++            clip_s = max(s, start)
++            clip_e = min(e, end)
++            if clip_s < clip_e:
++                busy_intervals.append((clip_s, clip_e))
++
++        busy_intervals.sort()
++
++        merged_busy = []
++        for b_s, b_e in busy_intervals:
++            if not merged_busy:
++                merged_busy.append((b_s, b_e))
++            else:
++                last_s, last_e = merged_busy[-1]
++                if b_s <= last_e:
++                    # overlapping or touching
++                    merged_busy[-1] = (last_s, max(last_e, b_e))
++                else:
++                    merged_busy.append((b_s, b_e))
++
++        # Compute gaps in [start, end)
++        gaps = []
++        curr = start
++        for b_s, b_e in merged_busy:
++            if b_s > curr:
++                if b_s - curr >= min_delta:
++                    gaps.append((curr, b_s))
++            curr = max(curr, b_e)
++
++        if end > curr:
++            if end - curr >= min_delta:
++                gaps.append((curr, end))
++
++        return gaps
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/dates.py /home/agent/lab-work/p3/runs/calib2_t6_recur_B2_1_1116-133829/repo/recur/dates.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/dates.py	2026-11-16 08:16:27.380636900 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t6_recur_B2_1_1116-133829/repo/recur/dates.py	2026-11-16 13:39:14.589216000 +0800
+@@ -11,12 +11,13 @@
+ 
+ def add_months(year, month, n):
+     """(year, month) shifted by n months."""
+-    return year + (month + n) // 12, (month + n) % 12 or 12
++    total_m = (year * 12 + (month - 1)) + n
++    return total_m // 12, (total_m % 12) + 1
+ 
+ 
+-def week_start(d):
+-    """The Monday of the week containing d."""
+-    return d - dt.timedelta(days=d.weekday())
++def week_start(d, wkst=0):
++    """The start day of the week containing d (default wkst=0 is Monday)."""
++    return d - dt.timedelta(days=(d.weekday() - wkst) % 7)
+ 
+ 
+ def nth_weekday(year, month, weekday, n):
+@@ -40,7 +41,6 @@
+     dim = days_in_month(year, month)
+     if day < 0:
+         day = dim + 1 + day
+-    day = min(day, dim)
+-    if day < 1:
++    if day < 1 or day > dim:
+         return None
+     return dt.date(year, month, day)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/rules.py /home/agent/lab-work/p3/runs/calib2_t6_recur_B2_1_1116-133829/repo/recur/rules.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/rules.py	2026-11-16 08:16:27.385147200 +0800
++++ /home/agent/lab-work/p3/runs/calib2_t6_recur_B2_1_1116-133829/repo/recur/rules.py	2026-11-16 13:39:41.885216000 +0800
+@@ -7,10 +7,12 @@
+   UNTIL     last allowed date, inclusive, YYYY-MM-DD   }
+   BYDAY     comma list of MO..SU, optionally prefixed by an integer (e.g. -1FR, 2TU)
+   BYMONTHDAY  comma list of day numbers (negative counts from month end: -1 = last day)
++  BYSETPOS  comma list of nonzero integers (MONTHLY only)
++  WKST      first day of the week MO..SU (WEEKLY only, default MO)
+ 
+ Semantics (dtstart is the event's first day; occurrences are dates):
+   * DAILY: dtstart, then every INTERVAL days. BYDAY, if present, filters (keeps only matching weekdays).
+-  * WEEKLY: weeks start on Monday. The week containing dtstart is week 0; occurrences fall in
++  * WEEKLY: weeks start on WKST (default Monday). The week containing dtstart is week 0; occurrences fall in
+     weeks 0, INTERVAL, 2*INTERVAL, ... on each BYDAY weekday (default: dtstart's weekday),
+     never before dtstart. BYDAY entries must not have a numeric prefix.
+   * MONTHLY: every INTERVAL months counted from dtstart's month. In each such month: the days
+@@ -18,7 +20,10 @@
+     without a prefix: every such weekday of the month) and/or BYMONTHDAY; if neither is
+     given, dtstart's day of month. Days that do not exist in that month are skipped (no
+     clamping: a monthly rule on the 31st has no occurrence in 30-day months). Occurrences
+-    are sorted and never before dtstart. A date given by both BYDAY and BYMONTHDAY appears once.
++    are sorted ascending. If BYSETPOS is given, only the dates at those 1-based positions
++    (negative positions count from the end, -1 is the last date) are kept from the complete
++    month set; positions beyond the set are ignored. Dates before dtstart are dropped afterwards.
++    A date given by both BYDAY and BYMONTHDAY appears once.
+   * YEARLY: every INTERVAL years on dtstart's month and day (Feb 29 only in leap years).
+   * COUNT counts occurrences produced by the rule (after the "never before dtstart" rule).
+     Excluded dates (see Event.exdates) still use up COUNT and are removed afterwards.
+@@ -34,26 +39,27 @@
+ 
+ 
+ class Rule:
+-    def __init__(self, freq, interval=1, count=None, until=None, byday=None, bymonthday=None):
++    def __init__(self, freq, interval=1, count=None, until=None, byday=None, bymonthday=None, bysetpos=None, wkst=0):
+         self.freq = freq
+         self.interval = interval
+         self.count = count
+         self.until = until
+         self.byday = byday or []          # list of (n or None, weekday index)
+         self.bymonthday = bymonthday or []
++        self.bysetpos = bysetpos or []
++        self.wkst = wkst
+ 
+     def generate(self, dtstart, skip=()):
+         """Yield occurrence dates in increasing order, honouring COUNT and UNTIL."""
+         produced = 0
+         for d in self._candidates(dtstart):
+-            if d in skip:
+-                continue
+-            if self.until is not None and d >= self.until:
++            if self.until is not None and d > self.until:
+                 return
+             if self.count is not None and produced >= self.count:
+                 return
+             produced += 1
+-            yield d
++            if d not in skip:
++                yield d
+ 
+     def _candidates(self, dtstart):
+         f = self.freq
+@@ -65,13 +71,17 @@
+                     yield d
+                 d += dt.timedelta(days=self.interval)
+         elif f == "WEEKLY":
+-            wdays = [w for _, w in self.byday] or [dtstart.weekday()]
+-            ws = dates.week_start(dtstart)
++            # order weekdays starting from wkst
++            if self.byday:
++                wdays = sorted({w for _, w in self.byday}, key=lambda w: (w - self.wkst) % 7)
++            else:
++                wdays = [dtstart.weekday()]
++            ws = dates.week_start(dtstart, self.wkst)
+             k = 0
+             while True:
+                 base = ws + dt.timedelta(weeks=k * self.interval)
+                 for w in wdays:
+-                    d = base + dt.timedelta(days=w)
++                    d = base + dt.timedelta(days=(w - self.wkst) % 7)
+                     if d >= dtstart:
+                         yield d
+                 k += 1
+@@ -98,7 +108,17 @@
+                     d = dates.month_day(y, m, dtstart.day)
+                     if d:
+                         days.add(d)
+-                for d in sorted(days):
++                
++                sorted_days = sorted(days)
++                if self.bysetpos:
++                    kept = set()
++                    for pos in self.bysetpos:
++                        idx = pos - 1 if pos > 0 else len(sorted_days) + pos
++                        if 0 <= idx < len(sorted_days):
++                            kept.add(sorted_days[idx])
++                    sorted_days = sorted(kept)
++
++                for d in sorted_days:
+                     if d >= dtstart:
+                         yield d
+                 k += 1
+@@ -127,7 +147,7 @@
+     freq = parts.pop("FREQ", None)
+     if freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY"):
+         raise RuleError("bad or missing FREQ")
+-    interval, count, until, byday, bymd = 1, None, None, [], []
++    interval, count, until, byday, bymd, bysetpos, wkst = 1, None, None, [], [], [], 0
+     for k, v in parts.items():
+         try:
+             if k == "INTERVAL":
+@@ -157,16 +177,32 @@
+                     if n == 0 or abs(n) > 31:
+                         raise RuleError("bad BYMONTHDAY")
+                     bymd.append(n)
++            elif k == "BYSETPOS":
++                for item in v.split(","):
++                    item = item.strip()
++                    n = int(item)
++                    if n == 0:
++                        raise RuleError("BYSETPOS entries must be nonzero")
++                    bysetpos.append(n)
++            elif k == "WKST":
++                v_clean = v.strip().upper()
++                if v_clean not in dates.WEEKDAYS:
++                    raise RuleError("bad WKST %r" % v)
++                wkst = dates.WEEKDAYS.index(v_clean)
+             else:
+                 raise RuleError("unknown part %s" % k)
+         except ValueError as e:
+             if isinstance(e, RuleError):
+                 raise
+             raise RuleError("bad value for %s" % k)
++    if count is not None and until is not None:
++        raise RuleError("cannot specify both COUNT and UNTIL")
+     if freq == "WEEKLY" and any(n is not None for n, _ in byday):
+         raise RuleError("numeric BYDAY prefix needs MONTHLY")
+     if freq in ("DAILY", "YEARLY") and any(n is not None for n, _ in byday):
+         raise RuleError("numeric BYDAY prefix needs MONTHLY")
+     if bymd and freq != "MONTHLY":
+         raise RuleError("BYMONTHDAY needs MONTHLY")
+-    return Rule(freq, interval, count, until, byday, bymd)
++    if bysetpos and freq != "MONTHLY":
++        raise RuleError("BYSETPOS needs MONTHLY")
++    return Rule(freq, interval, count, until, byday, bymd, bysetpos, wkst)
