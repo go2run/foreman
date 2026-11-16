@@ -100,9 +100,10 @@ cost. Report that if it is what the data say.
 ## Paused by the user (2026-11-16 18:38 CST)
 
 The user paused phase 3 to make room for higher-priority work. Every matrix, worker and
-supervisor process was stopped and `results/STOP_CLAUDE` was restored. The in-flight C1 run
-(not recorded) and C2 run (relabelled `full_halted`) were interrupted. Neither counts, and
-both will be re-run.
+supervisor process was stopped and `results/STOP_CLAUDE` was restored. The in-flight C1 and C2 runs were interrupted and relabelled `full_halted`. Neither counts, and both will
+be re-run. For information only: when the C1 run (Haiku with Opus gates) was killed at 564 s,
+its repo already passed 38/38 hidden tests. Its 3 gates cost $0.24 of Opus, with replies taking
+10–48 s. B1 alone needed 1170–1200 s for the same score.
 
 Opus xhigh results so far (tag `full`, t6_rrule only):
 
