@@ -1,0 +1,172 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/invoice.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/invoice.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/invoice.py	2026-11-16 03:05:57.783582000 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/invoice.py	2026-11-16 07:45:09.293216000 +0800
+@@ -17,16 +17,16 @@
+         self.discount_pct = d
+ 
+     def net(self):
+-        unit = self.unit_price.amount * (1 - self.discount_pct / 100)
+-        return Money(to_cents(unit) * self.qty, self.unit_price.currency)
++        line_raw = self.qty * self.unit_price.amount * (Decimal(1) - self.discount_pct / Decimal(100))
++        return Money(line_raw, self.unit_price.currency)
+ 
+ 
+ class Invoice:
+-    def __init__(self, customer, date, currency="USD", lines=[]):
++    def __init__(self, customer, date, currency="USD", lines=None):
+         self.customer = customer
+         self.date = date
+         self.currency = currency
+-        self.lines = lines
++        self.lines = list(lines) if lines is not None else []
+ 
+     def add_line(self, sku, qty, unit_price, discount_pct=0):
+         if not isinstance(unit_price, Money):
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/money.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/money.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/money.py	2026-11-16 03:05:57.750442000 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/money.py	2026-11-16 07:44:49.205216000 +0800
+@@ -1,12 +1,14 @@
+ """Money values with cent precision."""
+-from decimal import Decimal
++from decimal import Decimal, ROUND_HALF_UP
+ 
+ CENT = Decimal("0.01")
+ 
+ 
+ def to_cents(value):
+     """Round a number (int, str, Decimal) to cents, half away from zero."""
+-    return Decimal(str(round(float(value), 2))).quantize(CENT)
++    if not isinstance(value, Decimal):
++        value = Decimal(str(value))
++    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+ 
+ 
+ class Money:
+@@ -60,11 +62,21 @@
+         """Split into len(ratios) parts proportional to ratios; parts sum exactly to self."""
+         if not ratios or any(r < 0 for r in ratios) or sum(ratios) == 0:
+             raise ValueError("ratios must be non-negative and not all zero")
+-        total = sum(ratios)
+-        parts = [to_cents(self.amount * Decimal(r) / Decimal(total)) for r in ratios]
++        total = Decimal(sum(ratios))
++        # Truncate toward zero to whole cents
++        parts = []
++        for r in ratios:
++            exact_cents = (self.amount * Decimal(r) / total) / CENT
++            # Truncate toward zero
++            truncated_cents = int(exact_cents)
++            parts.append(Decimal(truncated_cents) * CENT)
++
+         remainder = self.amount - sum(parts)
+-        for i in range(int(remainder / CENT)):
+-            parts[i % len(parts)] += CENT
++        # Remainder has the same sign as self.amount
++        remainder_cents = int(abs(remainder / CENT))
++        step = CENT if self.amount >= 0 else -CENT
++        for i in range(remainder_cents):
++            parts[i % len(parts)] += step
+         return [Money(p, self.currency) for p in parts]
+ 
+     def __repr__(self):
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/parse.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/parse.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/parse.py	2026-11-16 03:05:57.796446100 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/parse.py	2026-11-16 07:45:19.713216000 +0800
+@@ -1,4 +1,6 @@
+ """Parse invoice lines from CSV text."""
++import csv
++import io
+ from decimal import Decimal, InvalidOperation
+ 
+ HEADER = ["sku", "description", "qty", "unit_price", "discount_pct"]
+@@ -15,36 +17,48 @@
+     discount_pct (Decimal). See SPEC.md."""
+     rows = []
+     seen_header = False
+-    lineno = 0
+-    for raw in text.splitlines():
+-        if not raw.strip() or raw.lstrip().startswith("#"):
++
++    for physical_lineno, raw_line in enumerate(text.splitlines(), start=1):
++        stripped = raw_line.strip()
++        if not stripped or stripped.startswith("#"):
+             continue
+-        lineno += 1
+-        fields = [f.strip() for f in raw.split(",")]
++
++        try:
++            reader = csv.reader(io.StringIO(raw_line))
++            fields = next(reader)
++        except Exception as e:
++            raise ParseError(physical_lineno, str(e)) from None
++
++        fields = [f.strip() for f in fields]
++
+         if not seen_header:
+             if [f.lower() for f in fields] != HEADER:
+-                raise ParseError(lineno, "bad header")
++                raise ParseError(physical_lineno, "bad header")
+             seen_header = True
+             continue
++
+         if len(fields) == 4:
+             fields.append("")
+         if len(fields) != 5:
+-            raise ParseError(lineno, f"expected 5 fields, got {len(fields)}")
++            raise ParseError(physical_lineno, f"expected 5 fields, got {len(fields)}")
++
+         sku, desc, qty, price, disc = fields
+         if not sku:
+-            raise ParseError(lineno, "empty sku")
++            raise ParseError(physical_lineno, "empty sku")
+         try:
+             q = int(qty)
+         except ValueError:
+-            raise ParseError(lineno, f"bad qty {qty!r}") from None
++            raise ParseError(physical_lineno, f"bad qty {qty!r}") from None
+         if q <= 0:
+-            raise ParseError(lineno, "qty must be positive")
++            raise ParseError(physical_lineno, "qty must be positive")
+         try:
+             p = Decimal(price)
+             d = Decimal(disc) if disc else Decimal(0)
+         except InvalidOperation:
+-            raise ParseError(lineno, "bad number") from None
++            raise ParseError(physical_lineno, "bad number") from None
++
+         rows.append({"sku": sku, "description": desc, "qty": q, "unit_price": p, "discount_pct": d})
++
+     if not seen_header:
+         raise ParseError(1, "missing header")
+     return rows
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/report.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/report.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/report.py	2026-11-16 03:05:57.808944200 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/report.py	2026-11-16 07:45:12.533216000 +0800
+@@ -10,4 +10,4 @@
+             continue
+         label = inv.date.strftime("%Y-%m")
+         buckets[label] = buckets.get(label, Money(0, currency)) + inv.total(tax_rate)
+-    return sorted(buckets.items(), key=lambda kv: int(kv[0].split("-")[1]))
++    return sorted(buckets.items(), key=lambda kv: kv[0])
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/tax.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/tax.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/tax.py	2026-11-16 03:05:57.760801900 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_1_1116-074415/repo/ledger/tax.py	2026-11-16 07:45:24.817216000 +0800
+@@ -1,7 +1,7 @@
+ """Progressive income tax."""
+ from decimal import Decimal
+ 
+-from .money import Money
++from .money import Money, to_cents
+ 
+ # (upper bound of the bracket, rate); None means no upper bound
+ BRACKETS = [
+@@ -20,8 +20,8 @@
+     lower = Decimal(0)
+     for upper, rate in BRACKETS:
+         if upper is None or amount <= upper:
+-            tax += amount * rate
++            tax += (amount - lower) * rate
+             break
+         tax += (upper - lower) * rate
+         lower = upper
+-    return Money(tax, income.currency)
++    return Money(to_cents(tax), income.currency)

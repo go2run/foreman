@@ -1,0 +1,135 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/invoice.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/invoice.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/invoice.py	2026-11-16 03:05:57.783582000 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/invoice.py	2026-11-16 07:53:16.365216000 +0800
+@@ -17,16 +17,17 @@
+         self.discount_pct = d
+ 
+     def net(self):
+-        unit = self.unit_price.amount * (1 - self.discount_pct / 100)
+-        return Money(to_cents(unit) * self.qty, self.unit_price.currency)
++        factor = Decimal(1) - self.discount_pct / Decimal(100)
++        net_amount = to_cents(Decimal(self.qty) * self.unit_price.amount * factor)
++        return Money(net_amount, self.unit_price.currency)
+ 
+ 
+ class Invoice:
+-    def __init__(self, customer, date, currency="USD", lines=[]):
++    def __init__(self, customer, date, currency="USD", lines=None):
+         self.customer = customer
+         self.date = date
+         self.currency = currency
+-        self.lines = lines
++        self.lines = list(lines) if lines is not None else []
+ 
+     def add_line(self, sku, qty, unit_price, discount_pct=0):
+         if not isinstance(unit_price, Money):
+@@ -41,7 +42,8 @@
+         return sum((l.net() for l in self.lines), Money(0, self.currency))
+ 
+     def tax(self, rate):
+-        return self.subtotal() * rate
++        tax_amount = to_cents(self.subtotal().amount * Decimal(str(rate)))
++        return Money(tax_amount, self.currency)
+ 
+     def total(self, rate=0):
+         return self.subtotal() + self.tax(rate)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/money.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/money.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/money.py	2026-11-16 03:05:57.750442000 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/money.py	2026-11-16 07:53:07.029216000 +0800
+@@ -1,12 +1,13 @@
+ """Money values with cent precision."""
+-from decimal import Decimal
++from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
+ 
+ CENT = Decimal("0.01")
+ 
+ 
+ def to_cents(value):
+     """Round a number (int, str, Decimal) to cents, half away from zero."""
+-    return Decimal(str(round(float(value), 2))).quantize(CENT)
++    d = Decimal(str(value))
++    return d.quantize(CENT, rounding=ROUND_HALF_UP)
+ 
+ 
+ class Money:
+@@ -60,15 +61,21 @@
+         """Split into len(ratios) parts proportional to ratios; parts sum exactly to self."""
+         if not ratios or any(r < 0 for r in ratios) or sum(ratios) == 0:
+             raise ValueError("ratios must be non-negative and not all zero")
+-        total = sum(ratios)
+-        parts = [to_cents(self.amount * Decimal(r) / Decimal(total)) for r in ratios]
+-        remainder = self.amount - sum(parts)
+-        for i in range(int(remainder / CENT)):
+-            parts[i % len(parts)] += CENT
+-        return [Money(p, self.currency) for p in parts]
++        total = sum(Decimal(str(r)) for r in ratios)
++        total_cents = int((self.amount * Decimal(100)).to_integral_value())
++        truncated_cents = [
++            int((Decimal(total_cents) * Decimal(str(r)) / total).to_integral_value(rounding=ROUND_DOWN))
++            for r in ratios
++        ]
++        remainder = total_cents - sum(truncated_cents)
++        step = 1 if total_cents >= 0 else -1
++        for i in range(abs(remainder)):
++            truncated_cents[i % len(truncated_cents)] += step
++        return [Money(Decimal(c) / Decimal(100), self.currency) for c in truncated_cents]
+ 
+     def __repr__(self):
+         return f"Money('{self.amount}', '{self.currency}')"
+ 
+     def __str__(self):
+         return f"{self.amount} {self.currency}"
++
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/parse.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/parse.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/parse.py	2026-11-16 03:05:57.796446100 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/parse.py	2026-11-16 07:53:24.021216000 +0800
+@@ -1,4 +1,5 @@
+ """Parse invoice lines from CSV text."""
++import csv
+ from decimal import Decimal, InvalidOperation
+ 
+ HEADER = ["sku", "description", "qty", "unit_price", "discount_pct"]
+@@ -15,12 +16,17 @@
+     discount_pct (Decimal). See SPEC.md."""
+     rows = []
+     seen_header = False
+-    lineno = 0
+-    for raw in text.splitlines():
+-        if not raw.strip() or raw.lstrip().startswith("#"):
++    lines = text.splitlines()
++    for lineno, raw in enumerate(lines, start=1):
++        stripped = raw.strip()
++        if not stripped or stripped.startswith("#"):
+             continue
+-        lineno += 1
+-        fields = [f.strip() for f in raw.split(",")]
++        try:
++            reader = csv.reader([raw], skipinitialspace=True)
++            fields = next(reader)
++        except Exception as e:
++            raise ParseError(lineno, f"csv parse error: {e}") from None
++        fields = [f.strip() for f in fields]
+         if not seen_header:
+             if [f.lower() for f in fields] != HEADER:
+                 raise ParseError(lineno, "bad header")
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/report.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/report.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/report.py	2026-11-16 03:05:57.808944200 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/report.py	2026-11-16 07:53:26.477216000 +0800
+@@ -10,4 +10,4 @@
+             continue
+         label = inv.date.strftime("%Y-%m")
+         buckets[label] = buckets.get(label, Money(0, currency)) + inv.total(tax_rate)
+-    return sorted(buckets.items(), key=lambda kv: int(kv[0].split("-")[1]))
++    return sorted(buckets.items(), key=lambda kv: kv[0])
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/tax.py /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/tax.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t2_ledger/repo/ledger/tax.py	2026-11-16 03:05:57.760801900 +0800
++++ /home/agent/lab-work/p3/runs/full_t2_ledger_B2_2_1116-075120/repo/ledger/tax.py	2026-11-16 07:53:10.301216000 +0800
+@@ -20,7 +20,7 @@
+     lower = Decimal(0)
+     for upper, rate in BRACKETS:
+         if upper is None or amount <= upper:
+-            tax += amount * rate
++            tax += (amount - lower) * rate
+             break
+         tax += (upper - lower) * rate
+         lower = upper

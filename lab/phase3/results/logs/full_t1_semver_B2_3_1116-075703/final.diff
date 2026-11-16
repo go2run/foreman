@@ -1,0 +1,424 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py /home/agent/lab-work/p3/runs/full_t1_semver_B2_3_1116-075703/repo/semverkit/ranges.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py	2026-11-16 03:03:52.189615100 +0800
++++ /home/agent/lab-work/p3/runs/full_t1_semver_B2_3_1116-075703/repo/semverkit/ranges.py	2026-11-16 07:58:13.157216000 +0800
+@@ -1,21 +1,410 @@
+ """Version ranges. See TASK.md for the specification."""
+-from .version import Version
++import re
++from .version import Version, _IDENT, _parse_pre
+ 
++_NUMERIC = r"0|[1-9]\d*"
++_XRANGE_PART = rf"(?:{_NUMERIC}|[xX*])"
+ 
+-class Range:
+-    def __init__(self, spec):
+-        raise NotImplementedError
++# Regex for partial / full version tokens in ranges
++# Can have optional leading '=' or 'v' or '=v' (or '= v', though grammar says "Versions in a range may have a leading v or = (v1.2.3, =1.2.3, =v1.2.3)")
++# Note: "Whitespace is allowed between an operator and its version: >= 1.2.3 equals >=1.2.3"
++
++_PRERELEASE = rf"(?:-({_IDENT}(?:\.{_IDENT})*))"
++_BUILD = rf"(?:\+({_IDENT}(?:\.{_IDENT})*))"
++
++_VERSION_CORE_PATTERN = re.compile(
++    rf"^(=)?\s*(?:[vV])?"
++    rf"({_XRANGE_PART})"
++    rf"(?:\.({_XRANGE_PART}))?"
++    rf"(?:\.({_XRANGE_PART}))?"
++    rf"{_PRERELEASE}?"
++    rf"{_BUILD}?$"
++)
++
++
++def _is_wildcard(part):
++    return part is None or part in ("x", "X", "*")
++
++
++def _parse_version_token(tok):
++    """
++    Parses a version token into (major, minor, patch, prerelease_str, build_str).
++    Returns (m_val, m_is_wild, min_val, min_is_wild, p_val, p_is_wild, pre, build).
++    Raises ValueError if invalid.
++    """
++    m = _VERSION_CORE_PATTERN.match(tok)
++    if not m:
++        raise ValueError(f"invalid version format: {tok!r}")
++    
++    eq_prefix, p1, p2, p3, pre_str, build_str = m.groups()
++
++    # Once a part is a wildcard, all later parts are ignored (1.x.3 equals 1.x)
++    # Prerelease tags are only allowed on full versions (1.2.3-beta.1)
++    # Anything else (for example 1.2.3.4, >=, ^, a.b.c, 1.02.3, =>1.2.3, 1.2.3 -, 1.2-beta) raises ValueError.
++    
++    # Check leading zeros in numeric parts
++    for p in (p1, p2, p3):
++        if p is not None and not _is_wildcard(p):
++            if len(p) > 1 and p[0] == "0":
++                raise ValueError(f"leading zero in version part: {tok!r}")
++
++    p1_wild = _is_wildcard(p1)
++    if p1_wild:
++        p2_wild = True
++        p3_wild = True
++        p1_val = None
++        p2_val = None
++        p3_val = None
++    else:
++        p1_val = int(p1)
++        p2_wild = _is_wildcard(p2)
++        if p2_wild:
++            p3_wild = True
++            p2_val = None
++            p3_val = None
++        else:
++            p2_val = int(p2)
++            p3_wild = _is_wildcard(p3)
++            p3_val = int(p3) if not p3_wild else None
++
++    # Check prerelease rule on partial:
++    # "Prerelease tags are only allowed on full versions (1.2.3-beta.1)"
++    if pre_str is not None:
++        if p1_wild or p2_wild or p3_wild:
++            raise ValueError(f"prerelease tags are only allowed on full versions: {tok!r}")
++        # validate prerelease identifiers (no leading zero on numeric parts)
++        _parse_pre(pre_str)
++
++    return {
++        "p1_val": p1_val,
++        "p1_wild": p1_wild,
++        "p2_val": p2_val,
++        "p2_wild": p2_wild,
++        "p3_val": p3_val,
++        "p3_wild": p3_wild,
++        "pre": pre_str,
++        "build": build_str,
++    }
++
++
++class _Comparator:
++    __slots__ = ("op", "version")
+ 
+-    def matches(self, version, include_prerelease=False):
+-        raise NotImplementedError
++    def __init__(self, op: str, version: Version):
++        self.op = op
++        self.version = version
+ 
+     def __str__(self):
+-        raise NotImplementedError
++        return f"{self.op}{self.version}"
++
++    def __repr__(self):
++        return f"_Comparator({self.op!r}, {self.version!r})"
++
++    def test(self, version: Version) -> bool:
++        if self.op == "=":
++            return version == self.version
++        elif self.op == ">=":
++            return version >= self.version
++        elif self.op == ">":
++            return version > self.version
++        elif self.op == "<=":
++            return version <= self.version
++        elif self.op == "<":
++            return version < self.version
++        else:
++            raise ValueError(f"unknown op: {self.op}")
++
++
++def _desugar_comparator(op, ver_tok):
++    """
++    Desugars op + ver_tok into a list of _Comparator.
++    """
++    info = _parse_version_token(ver_tok)
++    p1_wild = info["p1_wild"]
++    p2_wild = info["p2_wild"]
++    p3_wild = info["p3_wild"]
++    p1 = info["p1_val"]
++    p2 = info["p2_val"]
++    p3 = info["p3_val"]
++    pre = info["pre"]
++
++    # Check for wildcards with operators:
++    # >=*, <=* -> (none: any version)
++    # >*, <* -> ValueError
++    if p1_wild:
++        if op in (">=", "<="):
++            return []
++        elif op in (">", "<"):
++            raise ValueError(f"invalid operator with wildcard: {op}{ver_tok}")
++        elif op in ("", "="):
++            return []
++        elif op in ("^", "~"):
++            return []
++        else:
++            raise ValueError(f"unknown operator {op}")
++
++    # Full version
++    if not p2_wild and not p3_wild:
++        v = Version(p1, p2, p3, _parse_pre(pre) if pre else ())
++        if op == "" or op == "=":
++            return [_Comparator("=", v)]
++        elif op in (">=", ">", "<=", "<"):
++            return [_Comparator(op, v)]
++        elif op == "~":
++            # ~1.2.3 -> >=1.2.3 <1.3.0-0
++            # ~1.2.3-beta.2 -> >=1.2.3-beta.2 <1.3.0-0
++            upper = Version(p1, p2 + 1, 0, (0,))
++            return [_Comparator(">=", v), _Comparator("<", upper)]
++        elif op == "^":
++            # ^1.2.3 -> >=1.2.3 <2.0.0-0
++            # ^0.2.3 -> >=0.2.3 <0.3.0-0
++            # ^0.0.3 -> >=0.0.3 <0.0.4-0
++            # ^1.2.3-beta.2 -> >=1.2.3-beta.2 <2.0.0-0
++            # ^0.0.3-beta -> >=0.0.3-beta <0.0.4-0
++            if p1 > 0:
++                upper = Version(p1 + 1, 0, 0, (0,))
++            elif p2 > 0:
++                upper = Version(0, p2 + 1, 0, (0,))
++            else:
++                upper = Version(0, 0, p3 + 1, (0,))
++            return [_Comparator(">=", v), _Comparator("<", upper)]
++
++    # Partial version: 1.2 or 1.2.x (p1, p2 set, p3 wildcard)
++    if not p2_wild and p3_wild:
++        v_low = Version(p1, p2, 0)
++        v_next_minor = Version(p1, p2 + 1, 0, (0,))
++        if op == "" or op == "=":
++            # 1.2, 1.2.x -> >=1.2.0 <1.3.0-0
++            return [_Comparator(">=", v_low), _Comparator("<", v_next_minor)]
++        elif op == ">":
++            # >1.2 -> >=1.3.0
++            return [_Comparator(">=", Version(p1, p2 + 1, 0))]
++        elif op == ">=":
++            # >=1.2 -> >=1.2.0
++            return [_Comparator(">=", v_low)]
++        elif op == "<":
++            # <1.2 -> <1.2.0-0
++            return [_Comparator("<", Version(p1, p2, 0, (0,)))]
++        elif op == "<=":
++            # <=1.2 -> <1.3.0-0
++            return [_Comparator("<", v_next_minor)]
++        elif op == "~":
++            # ~1.2, ~1.2.x -> >=1.2.0 <1.3.0-0
++            return [_Comparator(">=", v_low), _Comparator("<", v_next_minor)]
++        elif op == "^":
++            # ^1.2 -> >=1.2.0 <2.0.0-0
++            # ^0.2 -> >=0.2.0 <0.3.0-0
++            # ^0.0 -> >=0.0.0 <0.1.0-0
++            if p1 > 0:
++                upper = Version(p1 + 1, 0, 0, (0,))
++            elif p2 > 0:
++                upper = Version(0, p2 + 1, 0, (0,))
++            else:
++                upper = Version(0, 1, 0, (0,))
++            return [_Comparator(">=", v_low), _Comparator("<", upper)]
++
++    # Partial version: 1, 1.x, 1.x.x, 1.* (p1 set, p2 and p3 wildcard)
++    if p2_wild:
++        v_low = Version(p1, 0, 0)
++        v_next_major = Version(p1 + 1, 0, 0, (0,))
++        if op == "" or op == "=":
++            # 1, 1.x, 1.x.x, 1.* -> >=1.0.0 <2.0.0-0
++            return [_Comparator(">=", v_low), _Comparator("<", v_next_major)]
++        elif op == ">":
++            # >1 -> >=2.0.0
++            return [_Comparator(">=", Version(p1 + 1, 0, 0))]
++        elif op == ">=":
++            # >=1 -> >=1.0.0
++            return [_Comparator(">=", v_low)]
++        elif op == "<":
++            # <1 -> <1.0.0-0
++            return [_Comparator("<", Version(p1, 0, 0, (0,)))]
++        elif op == "<=":
++            # <=1 -> <2.0.0-0
++            return [_Comparator("<", v_next_major)]
++        elif op == "~":
++            # ~1 -> >=1.0.0 <2.0.0-0
++            return [_Comparator(">=", v_low), _Comparator("<", v_next_major)]
++        elif op == "^":
++            # ^1 -> >=1.0.0 <2.0.0-0
++            # ^0 -> >=0.0.0 <1.0.0-0
++            return [_Comparator(">=", v_low), _Comparator("<", v_next_major)]
++
++    raise ValueError(f"unhandled comparator combination: {op} {ver_tok}")
++
++
++def _desugar_hyphen(part_a, part_b):
++    """
++    Hyphen range: A - B
++    Lower: >=A with missing parts filled by 0
++    Upper: full B gives <=B, partial 2.3 gives <2.4.0-0, partial 2 gives <3.0.0-0
++    """
++    info_a = _parse_version_token(part_a)
++    info_b = _parse_version_token(part_b)
++
++    # Lower bound
++    if info_a["p1_wild"]:
++        # If A is wildcard (* - B), >=0.0.0
++        v_a = Version(0, 0, 0)
++    else:
++        p1 = info_a["p1_val"]
++        p2 = 0 if info_a["p2_wild"] else info_a["p2_val"]
++        p3 = 0 if info_a["p3_wild"] else info_a["p3_val"]
++        pre = info_a["pre"]
++        v_a = Version(p1, p2, p3, _parse_pre(pre) if pre else ())
++    low_comp = _Comparator(">=", v_a)
++
++    # Upper bound
++    if info_b["p1_wild"]:
++        # Wildcard upper bound (e.g. A - *) matches anything above lower bound
++        return [low_comp]
++    elif not info_b["p2_wild"] and not info_b["p3_wild"]:
++        # full B gives <=B
++        pre = info_b["pre"]
++        v_b = Version(info_b["p1_val"], info_b["p2_val"], info_b["p3_val"], _parse_pre(pre) if pre else ())
++        high_comp = _Comparator("<=", v_b)
++    elif not info_b["p2_wild"] and info_b["p3_wild"]:
++        # partial 2.3 gives <2.4.0-0
++        high_comp = _Comparator("<", Version(info_b["p1_val"], info_b["p2_val"] + 1, 0, (0,)))
++    else:
++        # partial 2 gives <3.0.0-0
++        high_comp = _Comparator("<", Version(info_b["p1_val"] + 1, 0, 0, (0,)))
+ 
++    return [low_comp, high_comp]
+ 
+-def satisfies(version, spec, include_prerelease=False):
+-    raise NotImplementedError
++
++# Operator tokens
++_OP_PATTERN = re.compile(r"^(>=|<=|>|<|=|~|\^)")
++
++
++def _parse_comparator_set(set_str):
++    """
++    Parses a single comparator set string into a list of _Comparator.
++    """
++    s = set_str.strip()
++    if not s:
++        return []
++
++    tokens = s.split()
++    comparators = []
++    i = 0
++    while i < len(tokens):
++        # Check for hyphen range: token i+1 is '-'
++        if i + 2 < len(tokens) and tokens[i + 1] == "-":
++            comp_list = _desugar_hyphen(tokens[i], tokens[i + 2])
++            comparators.extend(comp_list)
++            i += 3
++            continue
++
++        # If token itself is '-' or begins/ends with dangling hyphen, that's invalid
++        if tokens[i] == "-":
++            raise ValueError(f"invalid hyphen syntax: {set_str!r}")
++
++        tok = tokens[i]
++        # Check if tok is an operator followed by whitespace (i.e. tok is just the operator)
++        # Note: operators can be >=, <=, >, <, =, ~, ^
++        op_m = _OP_PATTERN.match(tok)
++        if op_m:
++            op = op_m.group(1)
++            rest = tok[len(op):]
++            if not rest:
++                # Operator had a space after it, e.g. ">= 1.2.3"
++                i += 1
++                if i >= len(tokens):
++                    raise ValueError(f"dangling operator {op!r} in {set_str!r}")
++                ver_tok = tokens[i]
++            else:
++                ver_tok = rest
++            comp_list = _desugar_comparator(op, ver_tok)
++            comparators.extend(comp_list)
++            i += 1
++        else:
++            # No operator, e.g. "1.2.3", "1.x", "*"
++            comp_list = _desugar_comparator("", tok)
++            comparators.extend(comp_list)
++            i += 1
++
++    return comparators
++
++
++class _ComparatorSet:
++    def __init__(self, comparators):
++        self.comparators = tuple(comparators)
++
++    def __str__(self):
++        if not self.comparators:
++            return "*"
++        return " ".join(str(c) for c in self.comparators)
++
++    def matches(self, v: Version, include_prerelease: bool = False) -> bool:
++        # All comparators must match
++        if not all(c.test(v) for c in self.comparators):
++            return False
++
++        if not v.is_prerelease or include_prerelease:
++            return True
++
++        # Prerelease rule:
++        # "By default a prerelease version (one with a -tag) matches a comparator set only
++        # if the version satisfies all comparators and at least one comparator in that
++        # same set has a prerelease and the same major.minor.patch as the version."
++        for c in self.comparators:
++            cv = c.version
++            if cv.is_prerelease and cv.release_tuple() == v.release_tuple():
++                return True
++
++        return False
++
++
++class Range:
++    def __init__(self, spec: str):
++        if not isinstance(spec, str):
++            raise ValueError(f"range spec must be a string: {spec!r}")
++        self.raw_spec = spec
++        # A range is one or more comparator sets separated by ||
++        raw_sets = spec.split("||")
++        self.sets = []
++        for raw_set in raw_sets:
++            comps = _parse_comparator_set(raw_set)
++            self.sets.append(_ComparatorSet(comps))
++
++    def matches(self, version, include_prerelease=False) -> bool:
++        if isinstance(version, str):
++            v = Version.parse(version)
++        elif isinstance(version, Version):
++            v = version
++        else:
++            raise ValueError(f"not a version: {version!r}")
++
++        return any(cset.matches(v, include_prerelease=include_prerelease) for cset in self.sets)
++
++    def __str__(self) -> str:
++        return " || ".join(str(s) for s in self.sets)
++
++
++def satisfies(version, spec, include_prerelease=False) -> bool:
++    r = Range(spec) if not isinstance(spec, Range) else spec
++    return r.matches(version, include_prerelease=include_prerelease)
+ 
+ 
+ def max_satisfying(versions, spec, include_prerelease=False):
+-    raise NotImplementedError
++    r = Range(spec) if not isinstance(spec, Range) else spec
++    best_item = None
++    best_ver = None
++    for item in versions:
++        try:
++            if isinstance(item, str):
++                v = Version.parse(item)
++            elif isinstance(item, Version):
++                v = item
++            else:
++                continue
++        except ValueError:
++            continue
++
++        if r.matches(v, include_prerelease=include_prerelease):
++            if best_ver is None or v > best_ver:
++                best_ver = v
++                best_item = item
++
++    return best_item
