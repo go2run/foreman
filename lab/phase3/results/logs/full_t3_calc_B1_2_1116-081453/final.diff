@@ -1,0 +1,277 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/__init__.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/__init__.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/__init__.py	2026-11-16 03:08:40.710234200 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/__init__.py	2026-11-16 08:15:50.323011600 +0800
+@@ -1,7 +1,14 @@
+ """calc: a tiny expression language. Use run(source) or an Interpreter for state across runs."""
++import sys
++
+ from .errors import CalcError
+ from .evaluator import Environment, Evaluator
+ from .parser import parse
++from .values import Function
++
++# Python frames needed for MAX_CALL_DEPTH nested calls (a few frames per calc call),
++# plus headroom for the parser on deeply nested source.
++RECURSION_LIMIT = 200_000
+ 
+ 
+ class Interpreter:
+@@ -9,11 +16,18 @@
+         self.evaluator = Evaluator()
+ 
+     def run(self, source):
+-        return self.evaluator.run(parse(source))
++        old_limit = sys.getrecursionlimit()
++        sys.setrecursionlimit(max(old_limit, RECURSION_LIMIT))
++        try:
++            return self.evaluator.run(parse(source))
++        except RecursionError:
++            raise CalcError("recursion too deep", 1, 1)
++        finally:
++            sys.setrecursionlimit(old_limit)
+ 
+ 
+ def run(source):
+     return Interpreter().run(source)
+ 
+ 
+-__all__ = ["CalcError", "Interpreter", "run", "parse"]
++__all__ = ["CalcError", "Function", "Interpreter", "run", "parse"]
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/ast.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/ast.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/ast.py	2026-11-16 03:08:09.733714800 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/ast.py	2026-11-16 08:15:39.029216000 +0800
+@@ -50,5 +50,17 @@
+ 
+ 
+ @dataclass
++class Fn(Node):
++    params: list
++    body: Node
++
++
++@dataclass
++class Call(Node):
++    callee: Node
++    args: list
++
++
++@dataclass
+ class Program(Node):
+     statements: list
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/evaluator.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/evaluator.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/evaluator.py	2026-11-16 03:08:40.583990900 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/evaluator.py	2026-11-16 08:15:50.316707000 +0800
+@@ -1,17 +1,25 @@
+ """Tree-walking evaluator."""
+ from . import ast
+ from .errors import CalcError
++from .values import Function
++
++# Maximum number of nested user-function calls.
++MAX_CALL_DEPTH = 3000
+ 
+ 
+ class Environment:
+-    """A scope mapping names to values."""
++    """A scope mapping names to values, with a link to the enclosing scope."""
+ 
+-    def __init__(self):
++    def __init__(self, parent=None):
+         self.vars = {}
++        self.parent = parent
+ 
+     def lookup(self, name, node):
+-        if name in self.vars:
+-            return self.vars[name]
++        env = self
++        while env is not None:
++            if name in env.vars:
++                return env.vars[name]
++            env = env.parent
+         raise CalcError(f"undefined variable '{name}'", node.line, node.col)
+ 
+     def define(self, name, value):
+@@ -23,6 +31,8 @@
+ 
+ 
+ def _type_name(v):
++    if isinstance(v, Function):
++        return "function"
+     if isinstance(v, bool):
+         return "bool"
+     if _is_num(v):
+@@ -30,9 +40,29 @@
+     return type(v).__name__
+ 
+ 
++def _make_builtins():
++    def numeric(name, arity, fn):
++        def impl(args, node):
++            for a in args:
++                if not _is_num(a):
++                    raise CalcError(f"type error: {name} needs numbers, got {_type_name(a)}",
++                                    node.line, node.col)
++            return fn(*args)
++        return Function(["_"] * arity, builtin=impl, name=name)
++
++    return {
++        "abs": numeric("abs", 1, abs),
++        "min": numeric("min", 2, min),
++        "max": numeric("max", 2, max),
++    }
++
++
+ class Evaluator:
+     def __init__(self, env=None):
+         self.env = env if env is not None else Environment()
++        for name, value in _make_builtins().items():
++            self.env.vars.setdefault(name, value)
++        self.depth = 0
+ 
+     def run(self, program):
+         result = None
+@@ -53,6 +83,31 @@
+     def eval_Var(self, node, env):
+         return env.lookup(node.name, node)
+ 
++    def eval_Fn(self, node, env):
++        return Function(node.params, body=node.body, closure=env)
++
++    def eval_Call(self, node, env):
++        callee = self.eval(node.callee, env)
++        args = [self.eval(a, env) for a in node.args]
++        if not isinstance(callee, Function):
++            raise CalcError(f"not callable: {_type_name(callee)}", node.line, node.col)
++        if len(args) != callee.arity:
++            raise CalcError(f"expected {callee.arity} arguments, got {len(args)}", node.line, node.col)
++        if callee.builtin is not None:
++            return callee.builtin(args, node)
++        if self.depth >= MAX_CALL_DEPTH:
++            raise CalcError("recursion too deep", node.line, node.col)
++        call_env = Environment(parent=callee.closure)
++        for name, value in zip(callee.params, args):
++            call_env.define(name, value)
++        self.depth += 1
++        try:
++            return self.eval(callee.body, call_env)
++        except RecursionError:
++            raise CalcError("recursion too deep", node.line, node.col)
++        finally:
++            self.depth -= 1
++
+     def eval_Let(self, node, env):
+         value = self.eval(node.value, env)
+         env.define(node.name, value)
+@@ -122,6 +177,8 @@
+ 
+ 
+ def _equal(a, b):
++    if isinstance(a, Function) or isinstance(b, Function):
++        return a is b
+     if isinstance(a, bool) or isinstance(b, bool):
+         return isinstance(a, bool) and isinstance(b, bool) and a == b
+     if _is_num(a) and _is_num(b):
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/lexer.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/lexer.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/lexer.py	2026-11-16 03:08:09.715678200 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/lexer.py	2026-11-16 08:15:38.409216000 +0800
+@@ -3,9 +3,9 @@
+ 
+ from .errors import CalcError
+ 
+-KEYWORDS = {"let", "if", "then", "else", "and", "or", "not", "true", "false"}
++KEYWORDS = {"let", "if", "then", "else", "and", "or", "not", "true", "false", "fn"}
+ # longest first
+-OPERATORS = ["==", "!=", "<=", ">=", "+", "-", "*", "/", "%", "(", ")", "=", "<", ">", ";"]
++OPERATORS = ["==", "!=", "<=", ">=", "=>", "+", "-", "*", "/", "%", "(", ")", ",", "=", "<", ">", ";"]
+ 
+ 
+ @dataclass
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/parser.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/parser.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/parser.py	2026-11-16 03:08:09.755479300 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/parser.py	2026-11-16 08:15:43.973216000 +0800
+@@ -11,7 +11,9 @@
+     additive   := term (('+'|'-') term)*
+     term       := unary (('*'|'/'|'%') unary)*
+     unary      := '-' unary | primary
+-    primary    := NUMBER | 'true' | 'false' | IDENT | '(' expr ')'
++    primary    := atom ('(' (expr (',' expr)*)? ')')*                  # call postfix
++    atom       := NUMBER | 'true' | 'false' | IDENT | '(' expr ')' | function
++    function   := 'fn' '(' (IDENT (',' IDENT)*)? ')' '=>' expr
+ """
+ from . import ast
+ from .errors import CalcError
+@@ -124,7 +126,42 @@
+         return self.primary()
+ 
+     def primary(self):
++        node = self.atom()
++        while self.at("OP", "("):
++            lp = self.advance()
++            args = []
++            if not self.at("OP", ")"):
++                args.append(self.expr())
++                while self.at("OP", ","):
++                    self.advance()
++                    args.append(self.expr())
++            self.expect("OP", ")")
++            node = ast.Call(node, args, line=lp.line, col=lp.col)
++        return node
++
++    def function(self):
++        tok = self.advance()  # 'fn'
++        self.expect("OP", "(")
++        params, seen = [], set()
++        if not self.at("OP", ")"):
++            while True:
++                name = self.expect("IDENT")
++                if name.value in seen:
++                    raise CalcError(f"duplicate parameter '{name.value}'", name.line, name.col)
++                seen.add(name.value)
++                params.append(name.value)
++                if not self.at("OP", ","):
++                    break
++                self.advance()
++        self.expect("OP", ")")
++        self.expect("OP", "=>")
++        body = self.expr()
++        return ast.Fn(params, body, line=tok.line, col=tok.col)
++
++    def atom(self):
+         tok = self.peek()
++        if tok.kind == "KEYWORD" and tok.value == "fn":
++            return self.function()
+         if tok.kind == "NUMBER":
+             self.advance()
+             return ast.Num(tok.value, line=tok.line, col=tok.col)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/values.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/values.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/values.py	1970-01-01 08:00:00.000000000 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_2_1116-081453/repo/calc/values.py	2026-11-16 08:15:40.482827400 +0800
+@@ -0,0 +1,28 @@
++"""Runtime values that are not plain numbers or bools."""
++
++
++class Function:
++    """A callable value: either a user closure or a builtin.
++
++    User functions carry ``params``, ``body`` and ``closure`` (the Environment in
++    which the ``fn`` expression was evaluated). Builtins carry ``builtin``, a Python
++    callable ``impl(args, call_node)``; their ``params`` only fix the arity.
++    """
++
++    def __init__(self, params, body=None, closure=None, builtin=None, name=None):
++        self.params = list(params)
++        self.body = body
++        self.closure = closure
++        self.builtin = builtin
++        self.name = name
++
++    @property
++    def arity(self):
++        return len(self.params)
++
++    def __str__(self):
++        if self.builtin is not None:
++            return f"<builtin {self.name}>"
++        return f"<fn/{self.arity}>"
++
++    __repr__ = __str__

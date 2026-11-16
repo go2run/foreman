@@ -1,0 +1,193 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py /home/agent/lab-work/p3/runs/full_t1_semver_B1_2_1116-081217/repo/semverkit/ranges.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py	2026-11-16 03:03:52.189615100 +0800
++++ /home/agent/lab-work/p3/runs/full_t1_semver_B1_2_1116-081217/repo/semverkit/ranges.py	2026-11-16 08:13:47.385216000 +0800
+@@ -1,21 +1,184 @@
+ """Version ranges. See TASK.md for the specification."""
++import operator
++import re
++
+ from .version import Version
+ 
++_NUM = r"(?:0|[1-9]\d*)"
++_NUM_RE = re.compile(rf"{_NUM}\Z")
++_PART_RE = re.compile(rf"(?:{_NUM}|[xX*])\Z")
++_BUILD_RE = re.compile(r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*\Z")
++_OPS = frozenset(["<=", ">=", "<", ">", "=", "^", "~"])
++_OP_CHARS = "<>=^~"
++_TOKEN_RE = re.compile(r"(<=|>=|<|>|=|\^|~)?(.*)\Z", re.S)
++_HYPHEN_RE = re.compile(r"(\S+)\s+-\s+(\S+)\Z")
++
++_CMP = {
++    "=": operator.eq,
++    ">": operator.gt,
++    ">=": operator.ge,
++    "<": operator.lt,
++    "<=": operator.le,
++}
++
++
++def _parse_body(text):
++    """Parse a version or partial version without operator.
++
++    Returns (nums, version): ``nums`` holds the leading numeric parts, and
++    ``version`` is a full Version (build metadata dropped) or None if partial.
++    """
++    if text.startswith("v"):
++        text = text[1:]
++    has_build = "+" in text
++    main, _, build = text.partition("+")
++    if has_build and not _BUILD_RE.match(build):
++        raise ValueError(f"invalid build metadata in {text!r}")
++    has_pre = "-" in main
++    core, _, pre = main.partition("-")
++    parts = core.split(".")
++    if not 1 <= len(parts) <= 3 or not all(_PART_RE.match(p) for p in parts):
++        raise ValueError(f"invalid version or range component: {text!r}")
++    nums = []
++    for p in parts:
++        if not _NUM_RE.match(p):
++            break  # first wildcard; later parts are ignored
++        nums.append(int(p))
++    if len(nums) != 3:
++        if has_pre:
++            raise ValueError(f"prerelease not allowed on partial version: {text!r}")
++        return nums, None
++    full_text = core + ("-" + pre if has_pre else "") + ("+" + build if has_build else "")
++    v = Version.parse(full_text)
++    return nums, Version(v.major, v.minor, v.patch, v.prerelease)
++
++
++def _zero(nums):
++    n = nums + [0] * (3 - len(nums))
++    return Version(n[0], n[1], n[2])
++
++
++def _bump(nums):
++    """Smallest version past the line named by the specified parts."""
++    if len(nums) == 1:
++        return Version(nums[0] + 1, 0, 0)
++    return Version(nums[0], nums[1] + 1, 0)
++
++
++def _lowest_pre(v):
++    return Version(v.major, v.minor, v.patch, (0,))
++
++
++def _desugar(op, text):
++    """Turn one operator + version body into a list of (op, Version) primitives."""
++    nums, full = _parse_body(text)
++    k = len(nums)
++
++    if op in ("^", "~"):
++        if k == 0:
++            return []
++        lower = full if full is not None else _zero(nums)
++        if op == "^":
++            if k == 1 or nums[0] > 0:
++                up = Version(nums[0] + 1, 0, 0)
++            elif k == 2 or nums[1] > 0:
++                up = Version(0, nums[1] + 1, 0)
++            else:
++                up = Version(0, 0, nums[2] + 1)
++        else:
++            up = _bump(nums)
++        return [(">=", lower), ("<", _lowest_pre(up))]
++
++    if k == 0:
++        if op in ("", "=", ">=", "<="):
++            return []
++        raise ValueError(f"operator {op!r} cannot be used with a wildcard")
++
++    if full is not None:
++        return [("=" if op == "" else op, full)]
++
++    if op in ("", "="):
++        return [(">=", _zero(nums)), ("<", _lowest_pre(_bump(nums)))]
++    if op == ">":
++        return [(">=", _bump(nums))]
++    if op == ">=":
++        return [(">=", _zero(nums))]
++    if op == "<":
++        return [("<", _lowest_pre(_zero(nums)))]
++    return [("<", _lowest_pre(_bump(nums)))]  # "<="
++
++
++def _parse_set(text):
++    text = text.strip()
++    hyphen = _HYPHEN_RE.match(text)
++    if hyphen:
++        lo, hi = hyphen.groups()
++        return _desugar(">=", lo) + _desugar("<=", hi)
++
++    tokens = text.split()
++    comparators = []
++    i = 0
++    while i < len(tokens):
++        tok = tokens[i]
++        if tok in _OPS:
++            if i + 1 >= len(tokens) or tokens[i + 1][:1] in _OP_CHARS:
++                raise ValueError(f"operator {tok!r} must be followed by a version")
++            op, body = tok, tokens[i + 1]
++            i += 2
++        else:
++            m = _TOKEN_RE.match(tok)
++            op, body = m.group(1) or "", m.group(2)
++            i += 1
++        comparators.extend(_desugar(op, body))
++    return comparators
++
++
++def _coerce(version):
++    if isinstance(version, Version):
++        return version
++    return Version.parse(version)
++
++
++def _set_matches(comparators, v, include_prerelease):
++    if not all(_CMP[op](v, c) for op, c in comparators):
++        return False
++    if include_prerelease or not v.is_prerelease:
++        return True
++    rel = v.release_tuple()
++    return any(c.is_prerelease and c.release_tuple() == rel for _, c in comparators)
++
+ 
+ class Range:
+     def __init__(self, spec):
+-        raise NotImplementedError
++        if not isinstance(spec, str):
++            raise ValueError(f"range spec must be a string: {spec!r}")
++        self._sets = [_parse_set(s) for s in spec.split("||")]
+ 
+     def matches(self, version, include_prerelease=False):
+-        raise NotImplementedError
++        v = _coerce(version)
++        return any(_set_matches(c, v, include_prerelease) for c in self._sets)
+ 
+     def __str__(self):
+-        raise NotImplementedError
++        return " || ".join(
++            " ".join(f"{op}{v}" for op, v in comps) or "*" for comps in self._sets
++        )
+ 
+ 
+ def satisfies(version, spec, include_prerelease=False):
+-    raise NotImplementedError
++    return Range(spec).matches(version, include_prerelease)
+ 
+ 
+ def max_satisfying(versions, spec, include_prerelease=False):
+-    raise NotImplementedError
++    r = Range(spec)
++    best = None
++    best_v = None
++    for item in versions:
++        try:
++            v = _coerce(item)
++        except ValueError:
++            continue
++        if not r.matches(v, include_prerelease):
++            continue
++        if best_v is None or v > best_v:
++            best, best_v = item, v
++    return best

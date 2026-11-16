@@ -1,0 +1,309 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/__init__.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/__init__.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/__init__.py	2026-11-16 03:08:40.710234200 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/__init__.py	2026-11-16 08:19:15.525404600 +0800
+@@ -2,6 +2,7 @@
+ from .errors import CalcError
+ from .evaluator import Environment, Evaluator
+ from .parser import parse
++from .values import Function
+ 
+ 
+ class Interpreter:
+@@ -16,4 +17,4 @@
+     return Interpreter().run(source)
+ 
+ 
+-__all__ = ["CalcError", "Interpreter", "run", "parse"]
++__all__ = ["CalcError", "Function", "Interpreter", "run", "parse"]
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/ast.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/ast.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/ast.py	2026-11-16 03:08:09.733714800 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/ast.py	2026-11-16 08:19:08.433930400 +0800
+@@ -52,3 +52,15 @@
+ @dataclass
+ class Program(Node):
+     statements: list
++
++
++@dataclass
++class FnLit(Node):
++    params: list
++    body: Node
++
++
++@dataclass
++class Call(Node):
++    callee: Node
++    args: list
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/evaluator.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/evaluator.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/evaluator.py	2026-11-16 03:08:40.583990900 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/evaluator.py	2026-11-16 08:19:15.525175600 +0800
+@@ -1,17 +1,28 @@
+ """Tree-walking evaluator."""
++import sys
++
+ from . import ast
+ from .errors import CalcError
++from .values import Builtin, Function, UserFunction
++
++MAX_CALL_DEPTH = 3000
++# Python frames needed per calc call level is several, so raise the interpreter limit for runs.
++_PY_RECURSION_LIMIT = 200000
+ 
+ 
+ class Environment:
+-    """A scope mapping names to values."""
++    """A scope mapping names to values, with an optional parent scope."""
+ 
+-    def __init__(self):
++    def __init__(self, parent=None):
+         self.vars = {}
++        self.parent = parent
+ 
+     def lookup(self, name, node):
+-        if name in self.vars:
+-            return self.vars[name]
++        env = self
++        while env is not None:
++            if name in env.vars:
++                return env.vars[name]
++            env = env.parent
+         raise CalcError(f"undefined variable '{name}'", node.line, node.col)
+ 
+     def define(self, name, value):
+@@ -27,18 +38,48 @@
+         return "bool"
+     if _is_num(v):
+         return "number"
++    if isinstance(v, Function):
++        return "function"
+     return type(v).__name__
+ 
+ 
++def _abs(args):
++    return abs(args[0])
++
++
++def _min(args):
++    return min(args[0], args[1])
++
++
++def _max(args):
++    return max(args[0], args[1])
++
++
++def _global_env():
++    env = Environment()
++    for name, arity, impl in (("abs", 1, _abs), ("min", 2, _min), ("max", 2, _max)):
++        env.define(name, Builtin(name, arity, impl))
++    return env
++
++
+ class Evaluator:
+     def __init__(self, env=None):
+-        self.env = env if env is not None else Environment()
++        self.env = env if env is not None else _global_env()
++        self.depth = 0
+ 
+     def run(self, program):
+-        result = None
+-        for stmt in program.statements:
+-            result = self.eval(stmt, self.env)
+-        return result
++        old_limit = sys.getrecursionlimit()
++        sys.setrecursionlimit(max(old_limit, _PY_RECURSION_LIMIT))
++        try:
++            result = None
++            for stmt in program.statements:
++                result = self.eval(stmt, self.env)
++            return result
++        except RecursionError:
++            raise CalcError("recursion too deep", program.line, program.col) from None
++        finally:
++            self.depth = 0
++            sys.setrecursionlimit(old_limit)
+ 
+     def eval(self, node, env):
+         method = getattr(self, "eval_" + type(node).__name__)
+@@ -58,6 +99,38 @@
+         env.define(node.name, value)
+         return value
+ 
++    def eval_FnLit(self, node, env):
++        return UserFunction(node.params, node.body, env)
++
++    def eval_Call(self, node, env):
++        callee = self.eval(node.callee, env)
++        args = [self.eval(a, env) for a in node.args]
++        if isinstance(callee, Builtin):
++            if len(args) != callee.arity:
++                raise CalcError(f"expected {callee.arity} arguments, got {len(args)}", node.line, node.col)
++            for a in args:
++                if not _is_num(a):
++                    raise CalcError(
++                        f"type error: {callee.name} needs numbers, got {_type_name(a)}", node.line, node.col)
++            return callee.impl(args)
++        if not isinstance(callee, UserFunction):
++            raise CalcError(f"not callable: {_type_name(callee)}", node.line, node.col)
++        if len(args) != len(callee.params):
++            raise CalcError(
++                f"expected {len(callee.params)} arguments, got {len(args)}", node.line, node.col)
++        if self.depth >= MAX_CALL_DEPTH:
++            raise CalcError("recursion too deep", node.line, node.col)
++        scope = Environment(parent=callee.env)
++        for name, value in zip(callee.params, args):
++            scope.define(name, value)
++        self.depth += 1
++        try:
++            return self.eval(callee.body, scope)
++        except RecursionError:
++            raise CalcError("recursion too deep", node.line, node.col) from None
++        finally:
++            self.depth -= 1
++
+     def eval_If(self, node, env):
+         cond = self.eval(node.cond, env)
+         if not isinstance(cond, bool):
+@@ -122,6 +195,8 @@
+ 
+ 
+ def _equal(a, b):
++    if isinstance(a, Function) or isinstance(b, Function):
++        return a is b
+     if isinstance(a, bool) or isinstance(b, bool):
+         return isinstance(a, bool) and isinstance(b, bool) and a == b
+     if _is_num(a) and _is_num(b):
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/lexer.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/lexer.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/lexer.py	2026-11-16 03:08:09.715678200 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/lexer.py	2026-11-16 08:19:08.429813200 +0800
+@@ -3,9 +3,9 @@
+ 
+ from .errors import CalcError
+ 
+-KEYWORDS = {"let", "if", "then", "else", "and", "or", "not", "true", "false"}
++KEYWORDS = {"let", "if", "then", "else", "and", "or", "not", "true", "false", "fn"}
+ # longest first
+-OPERATORS = ["==", "!=", "<=", ">=", "+", "-", "*", "/", "%", "(", ")", "=", "<", ">", ";"]
++OPERATORS = ["==", "!=", "<=", ">=", "=>", "+", "-", "*", "/", "%", "(", ")", "=", "<", ">", ";", ","]
+ 
+ 
+ @dataclass
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/parser.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/parser.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/parser.py	2026-11-16 03:08:09.755479300 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/parser.py	2026-11-16 08:19:08.458408200 +0800
+@@ -3,14 +3,16 @@
+ Grammar (lowest precedence first):
+     program    := statement (';' statement)* ';'?
+     statement  := 'let' IDENT '=' expr | expr
+-    expr       := 'if' expr 'then' expr 'else' expr | or_expr
++    expr       := 'if' expr 'then' expr 'else' expr | 'fn' '(' params? ')' '=>' expr | or_expr
++    params     := IDENT (',' IDENT)*
+     or_expr    := and_expr ('or' and_expr)*
+     and_expr   := not_expr ('and' not_expr)*
+     not_expr   := 'not' not_expr | comparison
+     comparison := additive (('=='|'!='|'<'|'<='|'>'|'>=') additive)?     # non-associative
+     additive   := term (('+'|'-') term)*
+     term       := unary (('*'|'/'|'%') unary)*
+-    unary      := '-' unary | primary
++    unary      := '-' unary | postfix
++    postfix    := primary ('(' (expr (',' expr)*)? ')')*     # calls
+     primary    := NUMBER | 'true' | 'false' | IDENT | '(' expr ')'
+ """
+ from . import ast
+@@ -79,8 +81,28 @@
+             self.expect("KEYWORD", "else")
+             otherwise = self.expr()
+             return ast.If(cond, then, otherwise, line=tok.line, col=tok.col)
++        if self.at("KEYWORD", "fn"):
++            return self.fn_literal()
+         return self.or_expr()
+ 
++    def fn_literal(self):
++        tok = self.advance()  # 'fn'
++        self.expect("OP", "(")
++        params = []
++        if not self.at("OP", ")"):
++            while True:
++                name = self.expect("IDENT")
++                if name.value in params:
++                    raise CalcError(f"duplicate parameter '{name.value}'", name.line, name.col)
++                params.append(name.value)
++                if not self.at("OP", ","):
++                    break
++                self.advance()
++        self.expect("OP", ")")
++        self.expect("OP", "=>")
++        body = self.expr()
++        return ast.FnLit(params, body, line=tok.line, col=tok.col)
++
+     def _binary_loop(self, sub, ops, kind):
+         left = sub()
+         while self.peek().kind == kind and self.peek().value in ops:
+@@ -121,7 +143,21 @@
+         if self.at("OP", "-"):
+             tok = self.advance()
+             return ast.Unary("-", self.unary(), line=tok.line, col=tok.col)
+-        return self.primary()
++        return self.postfix()
++
++    def postfix(self):
++        node = self.primary()
++        while self.at("OP", "("):
++            tok = self.advance()
++            args = []
++            if not self.at("OP", ")"):
++                args.append(self.expr())
++                while self.at("OP", ","):
++                    self.advance()
++                    args.append(self.expr())
++            self.expect("OP", ")")
++            node = ast.Call(node, args, line=tok.line, col=tok.col)
++        return node
+ 
+     def primary(self):
+         tok = self.peek()
+@@ -143,4 +179,7 @@
+ 
+ 
+ def parse(src):
+-    return Parser(tokenize(src)).program()
++    try:
++        return Parser(tokenize(src)).program()
++    except RecursionError:
++        raise CalcError("expression nested too deeply", 1, 1) from None
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/values.py /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/values.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t3_calc/repo/calc/values.py	1970-01-01 08:00:00.000000000 +0800
++++ /home/agent/lab-work/p3/runs/full_t3_calc_B1_3_1116-081820/repo/calc/values.py	2026-11-16 08:19:08.433930400 +0800
+@@ -0,0 +1,33 @@
++"""Runtime values that are not plain numbers or bools."""
++
++
++class Function:
++    """Base class for every callable calc value (user functions and builtins)."""
++
++
++class UserFunction(Function):
++    """A closure: parameter names, body expression, and the captured scope (by reference)."""
++
++    def __init__(self, params, body, env):
++        self.params = params
++        self.body = body
++        self.env = env
++
++    def __str__(self):
++        return f"<fn/{len(self.params)}>"
++
++    __repr__ = __str__
++
++
++class Builtin(Function):
++    """A function implemented in Python. Takes and returns numbers only."""
++
++    def __init__(self, name, arity, impl):
++        self.name = name
++        self.arity = arity
++        self.impl = impl
++
++    def __str__(self):
++        return f"<builtin {self.name}>"
++
++    __repr__ = __str__

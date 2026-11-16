@@ -60,10 +60,12 @@ def retag(run_id, new_tag):
         os.replace(RUNS + ".tmp", RUNS)
 
 
-def lane(name, jobs, tag, log):
+def lane(name, jobs, tag, log, allow=()):
     for task, arm, idx in jobs:
         stop_claude = os.path.exists(os.path.join(RES, "STOP_CLAUDE"))
-        if stop_claude and arm in CLAUDE_ARMS:
+        if stop_claude and arm in CLAUDE_ARMS and arm not in allow:
+            continue  # safeguard stays for every arm not explicitly allowed (Haiku-only runs use --allow-stop B1)
+        if arm in allow and os.path.exists(os.path.join(RES, "STOP_HAIKU")):
             continue
         if (task, arm, idx) in done_set(tag):
             continue
@@ -80,7 +82,7 @@ def lane(name, jobs, tag, log):
             continue
         if arm in CLAUDE_ARMS and limit_hit(last, os.path.join(RES, "logs", last["run_id"])):
             retag(last["run_id"], tag + "_limit_hit")
-            with open(os.path.join(RES, "STOP_CLAUDE"), "w") as f:
+            with open(os.path.join(RES, "STOP_HAIKU" if arm in allow else "STOP_CLAUDE"), "w") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} Claude usage limit seen in {last['run_id']}\n")
             with open(log, "a") as f:
                 f.write(f"[{name}] CLAUDE LIMIT HIT in {last['run_id']}; record re-tagged, Claude jobs stopped\n")
@@ -112,18 +114,21 @@ def main():
     ap.add_argument("--tasks", default="t1_semver,t2_ledger,t3_calc")
     ap.add_argument("--arms", default="A,B1,B2,C1,C2")
     ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--allow-stop", default="", help="arms allowed to run despite STOP_CLAUDE (e.g. B1)")
+    ap.add_argument("--write-status", action="store_true")
     ap.add_argument("--commit", action="store_true", help="git-commit lab/phase3 when stopping on a limit")
     a = ap.parse_args()
+    allow = tuple(x for x in a.allow_stop.split(",") if x)
     tasks, arms = a.tasks.split(","), a.arms.split(",")
     jobs = [(t, ar, i) for i in range(1, a.runs + 1) for t in tasks for ar in arms]
     log = os.path.join(RES, f"matrix_{a.tag}.log")
-    th = [threading.Thread(target=lane, args=("claude", [j for j in jobs if j[1] in ("A", "B1", "C1")], a.tag, log)),
-          threading.Thread(target=lane, args=("agy", [j for j in jobs if j[1] in ("B2", "C2")], a.tag, log))]
+    th = [threading.Thread(target=lane, args=("claude", [j for j in jobs if j[1] in ("A", "B1", "C1")], a.tag, log, allow)),
+          threading.Thread(target=lane, args=("agy", [j for j in jobs if j[1] in ("B2", "C2")], a.tag, log, allow))]
     for t in th:
         t.start()
     for t in th:
         t.join()
-    stopped, n, total = write_status(a.tag, jobs)
+    stopped, n, total = write_status(a.tag, jobs) if a.write_status else (False, len(done_set(a.tag) & set(jobs)), len(jobs))
     with open(log, "a") as f:
         f.write(f"MATRIX DONE {n}/{total} stopped_on_limit={stopped}\n")
     if stopped and a.commit:

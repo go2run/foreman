@@ -1,0 +1,222 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py /home/agent/lab-work/p3/runs/full_t1_semver_B1_1_1116-080820/repo/semverkit/ranges.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py	2026-11-16 03:03:52.189615100 +0800
++++ /home/agent/lab-work/p3/runs/full_t1_semver_B1_1_1116-080820/repo/semverkit/ranges.py	2026-11-16 08:09:52.301216000 +0800
+@@ -1,21 +1,213 @@
+ """Version ranges. See TASK.md for the specification."""
++import re
++
+ from .version import Version
+ 
++_OP_RE = re.compile(r"(<=|>=|<|>|=|~|\^)?(.*)", re.DOTALL)
++_OPS = frozenset(["<=", ">=", "<", ">", "=", "~", "^"])
++_NUM_RE = re.compile(r"0|[1-9][0-9]*")
++_WILDCARDS = frozenset(["x", "X", "*"])
++_BUILD_RE = re.compile(r"[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*")
++
++
++def _split_op(tok):
++    """Split a token into (operator or None, rest)."""
++    m = _OP_RE.fullmatch(tok)
++    return m.group(1), m.group(2)
++
++
++def _strip_v(text):
++    return text[1:] if text.startswith("v") else text
++
++
++def _parse_partial(text):
++    """Parse a 1-3 part version, possibly with wildcards.
++
++    Returns (nums, pre): nums holds the leading numeric parts (its length is the
++    number of parts before the first wildcard; 3 means a full version) and pre is
++    the prerelease tuple (only allowed on full versions). Build metadata is
++    validated and ignored.
++    """
++    if not text:
++        raise ValueError("empty version")
++    core, sep, build = text.partition("+")
++    if sep and not _BUILD_RE.fullmatch(build):
++        raise ValueError(f"invalid build metadata: {text!r}")
++    core, dash, pre_text = core.partition("-")
++    parts = core.split(".")
++    if len(parts) > 3:
++        raise ValueError(f"too many version parts: {text!r}")
++    nums = []
++    wild = False
++    for part in parts:
++        if part in _WILDCARDS:
++            wild = True
++        elif not _NUM_RE.fullmatch(part):
++            raise ValueError(f"invalid version part {part!r} in {text!r}")
++        elif not wild:
++            nums.append(int(part))
++    pre = ()
++    if dash:
++        if wild or len(nums) != 3:
++            raise ValueError(f"prerelease not allowed on partial version: {text!r}")
++        pre = Version.parse(f"{core}-{pre_text}").prerelease
++    return tuple(nums), pre
++
++
++def _desugar(op, text):
++    """Turn one operator and version text into primitive comparators (op, Version)."""
++    nums, pre = _parse_partial(_strip_v(text))
++    if op is None:
++        op = "="
++    if len(nums) == 3:
++        v = Version(nums[0], nums[1], nums[2], pre)
++        if op == "~":
++            return [(">=", v), ("<", Version(v.major, v.minor + 1, 0, (0,)))]
++        if op == "^":
++            if v.major:
++                up = Version(v.major + 1, 0, 0, (0,))
++            elif v.minor:
++                up = Version(0, v.minor + 1, 0, (0,))
++            else:
++                up = Version(0, 0, v.patch + 1, (0,))
++            return [(">=", v), ("<", up)]
++        return [(op, v)]
++
++    p = len(nums)
++    if p == 0:
++        if op in ("=", ">=", "<="):
++            return []
++        raise ValueError(f"invalid comparator {op}*")
++    x = nums[0]
++    y = nums[1] if p >= 2 else 0
++    lo = Version(x, y, 0)
++    lo_pre0 = Version(x, y, 0, (0,))
++    next_major = Version(x + 1, 0, 0, (0,))
++    next_minor = Version(x, y + 1, 0, (0,))
++    if op in ("=", "~"):
++        return [(">=", lo), ("<", next_major if p == 1 else next_minor)]
++    if op == "^":
++        up = next_major if (p == 1 or x > 0) else next_minor
++        return [(">=", lo), ("<", up)]
++    if op == ">":
++        return [(">=", Version(x + 1, 0, 0) if p == 1 else Version(x, y + 1, 0))]
++    if op == ">=":
++        return [(">=", lo)]
++    if op == "<":
++        return [("<", lo_pre0)]
++    if op == "<=":
++        return [("<", next_major if p == 1 else next_minor)]
++    raise ValueError(f"unknown operator {op!r}")
++
++
++def _hyphen(a_tok, b_tok):
++    """Desugar a hyphen range 'A - B'."""
++    op_a, text_a = _split_op(a_tok)
++    op_b, text_b = _split_op(b_tok)
++    if op_a not in (None, "=") or op_b not in (None, "="):
++        raise ValueError(f"operators not allowed in hyphen range: {a_tok} - {b_tok}")
++    nums_a, pre_a = _parse_partial(_strip_v(text_a))
++    padded = tuple(nums_a) + (0,) * (3 - len(nums_a))
++    comps = [(">=", Version(padded[0], padded[1], padded[2], pre_a))]
++    nums_b, pre_b = _parse_partial(_strip_v(text_b))
++    p = len(nums_b)
++    if p == 3:
++        comps.append(("<=", Version(nums_b[0], nums_b[1], nums_b[2], pre_b)))
++    elif p == 1:
++        comps.append(("<", Version(nums_b[0] + 1, 0, 0, (0,))))
++    elif p == 2:
++        comps.append(("<", Version(nums_b[0], nums_b[1] + 1, 0, (0,))))
++    return comps
++
++
++def _parse_set(text):
++    """Parse one comparator set (whitespace-separated comparators)."""
++    toks = text.split()
++    comps = []
++    i, n = 0, len(toks)
++    while i < n:
++        tok = toks[i]
++        if i + 2 < n and toks[i + 1] == "-":
++            comps.extend(_hyphen(tok, toks[i + 2]))
++            i += 3
++            continue
++        if tok in _OPS:
++            if i + 1 >= n:
++                raise ValueError(f"operator {tok!r} without a version")
++            comps.extend(_desugar(tok, toks[i + 1]))
++            i += 2
++            continue
++        op, rest = _split_op(tok)
++        comps.extend(_desugar(op, rest))
++        i += 1
++    return comps
++
++
++def _coerce(version):
++    if isinstance(version, Version):
++        return version
++    return Version.parse(version)
++
++
++def _cmp_ok(v, op, c):
++    if op == "=":
++        return v == c
++    if op == ">=":
++        return v >= c
++    if op == ">":
++        return v > c
++    if op == "<=":
++        return v <= c
++    if op == "<":
++        return v < c
++    raise ValueError(f"unknown operator {op!r}")
++
+ 
+ class Range:
+     def __init__(self, spec):
+-        raise NotImplementedError
++        if not isinstance(spec, str):
++            raise ValueError(f"range spec must be a string: {spec!r}")
++        self._sets = [_parse_set(s) for s in spec.split("||")]
++
++    def _set_matches(self, comps, v, include_prerelease):
++        if not all(_cmp_ok(v, op, c) for op, c in comps):
++            return False
++        if include_prerelease or not v.is_prerelease:
++            return True
++        return any(
++            c.is_prerelease and c.release_tuple() == v.release_tuple()
++            for _, c in comps
++        )
+ 
+     def matches(self, version, include_prerelease=False):
+-        raise NotImplementedError
++        v = _coerce(version)
++        return any(self._set_matches(comps, v, include_prerelease) for comps in self._sets)
+ 
+     def __str__(self):
+-        raise NotImplementedError
++        parts = []
++        for comps in self._sets:
++            if comps:
++                parts.append(" ".join(f"{op}{c}" for op, c in comps))
++            else:
++                parts.append("*")
++        return " || ".join(parts)
+ 
+ 
+ def satisfies(version, spec, include_prerelease=False):
+-    raise NotImplementedError
++    return Range(spec).matches(version, include_prerelease)
+ 
+ 
+ def max_satisfying(versions, spec, include_prerelease=False):
+-    raise NotImplementedError
++    r = Range(spec)
++    best = None
++    best_v = None
++    for item in versions:
++        try:
++            v = _coerce(item)
++        except ValueError:
++            continue
++        if not r.matches(v, include_prerelease):
++            continue
++        if best_v is None or v > best_v:
++            best, best_v = item, v
++    return best

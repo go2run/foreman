@@ -1,0 +1,63 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/graph.py /home/agent/lab-work/p3/runs/calib1_t4_jobq_B1_1_1116-081934/repo/jobq/graph.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/graph.py	2026-11-16 08:18:20.279563700 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t4_jobq_B1_1_1116-081934/repo/jobq/graph.py	2026-11-16 08:20:02.287996600 +0800
+@@ -45,7 +45,7 @@
+                     comp.append(x)
+                     if x == node:
+                         break
+-                if len(comp) > 1:
++                if len(comp) > 1 or node in jobs[node].deps:
+                     bad.update(comp)
+     if bad:
+         raise CycleError(sorted(bad))
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/scheduler.py /home/agent/lab-work/p3/runs/calib1_t4_jobq_B1_1_1116-081934/repo/jobq/scheduler.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_jobq/repo/jobq/scheduler.py	2026-11-16 08:18:49.099988900 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t4_jobq_B1_1_1116-081934/repo/jobq/scheduler.py	2026-11-16 08:20:02.287731500 +0800
+@@ -69,7 +69,7 @@
+             log(status if status != "ok" else "ok", name)
+ 
+         def key(name):
+-            return (-jobs[name].priority, name)
++            return (-jobs[name].priority, self.order[name])
+ 
+         def release(name):
+             g = jobs[name].group
+@@ -85,6 +85,7 @@
+                         if d in ready:
+                             ready.remove(d)
+                         finish(d, "skipped")
++                        stack.append(d)
+ 
+         for n in jobs:
+             if waiting[n] == 0:
+@@ -103,7 +104,8 @@
+                     if name not in jobs or name in final:
+                         continue
+                     if name in running:
+-                        pass  # worker is released when the attempt ends
++                        del running[name]
++                        release(name)
+                     if name in ready:
+                         ready.remove(name)
+                     finish(name, "cancelled")
+@@ -120,8 +122,9 @@
+                     job = jobs[name]
+                     if att <= job.fail_times:
+                         log("fail", name)
+-                        if att < job.retries:
+-                            delay = job.backoff * 2 ** att
++                        if att <= job.retries:
++                            # retry number r = att; delay = backoff * 2 ** (r - 1)
++                            delay = job.backoff * 2 ** (att - 1)
+                             if job.max_backoff is not None:
+                                 delay = min(delay, job.max_backoff)
+                             log("retry", name)
+@@ -143,7 +146,7 @@
+             while len(running) < self.workers:
+                 cands = sorted(ready, key=key)
+                 pick = None
+-                for c in cands[:1]:
++                for c in cands:
+                     g = jobs[c].group
+                     lim = self.group_limits.get(g) if g is not None else None
+                     if lim is None or group_use.get(g, 0) < lim:

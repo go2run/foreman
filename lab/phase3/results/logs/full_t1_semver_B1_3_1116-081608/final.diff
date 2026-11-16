@@ -1,0 +1,251 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py /home/agent/lab-work/p3/runs/full_t1_semver_B1_3_1116-081608/repo/semverkit/ranges.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t1_semver/repo/semverkit/ranges.py	2026-11-16 03:03:52.189615100 +0800
++++ /home/agent/lab-work/p3/runs/full_t1_semver_B1_3_1116-081608/repo/semverkit/ranges.py	2026-11-16 08:17:35.361216000 +0800
+@@ -1,21 +1,242 @@
+ """Version ranges. See TASK.md for the specification."""
++import re
++
+ from .version import Version
+ 
++_OPS_ONLY = frozenset({">=", "<=", ">", "<", "=", "~", "^"})
++_CMP_RE = re.compile(r"(>=|<=|>|<|=|~|\^)?(.*)", re.S)
++_NUM_RE = re.compile(r"0|[1-9][0-9]*")
++_WILDCARDS = frozenset({"x", "X", "*"})
++
++
++def _plain(v):
++    """Version string without build metadata."""
++    return str(Version(v.major, v.minor, v.patch, v.prerelease))
++
++
++def _floor(parts):
++    """Lowest full version for a partial (missing parts filled with 0)."""
++    m, n, p = parts
++    return Version(m or 0, n or 0, p or 0)
++
++
++def _next(parts):
++    """First full version past the line a partial version names."""
++    m, n, _ = parts
++    if n is None:
++        return Version(m + 1, 0, 0)
++    return Version(m, n + 1, 0)
++
++
++def _lowest_pre(v):
++    """Same version with the lowest possible prerelease (-0)."""
++    return Version(v.major, v.minor, v.patch, (0,))
++
++
++def _parse_operand(text):
++    """Parse a version operand (no operator).
++
++    Returns (parts, full) where parts is (major, minor, patch) with None for
++    wildcards/missing parts, and full is a Version when the operand is complete.
++    """
++    if text[:1] in ("v", "V"):
++        text = text[1:]
++    if not text or text[0] == "=":
++        raise ValueError(f"invalid version operand: {text!r}")
++    if "-" in text or "+" in text:
++        # Prerelease and build tags are only allowed on full versions.
++        v = Version.parse(text)
++        return (v.major, v.minor, v.patch), v
++    pieces = text.split(".")
++    if len(pieces) > 3:
++        raise ValueError(f"invalid version: {text!r}")
++    vals = []
++    wild = False
++    for piece in pieces:
++        if piece in _WILDCARDS:
++            wild = True
++            vals.append(None)
++        elif _NUM_RE.fullmatch(piece):
++            vals.append(None if wild else int(piece))
++        else:
++            raise ValueError(f"invalid version: {text!r}")
++    while len(vals) < 3:
++        vals.append(None)
++    parts = (vals[0], vals[1], vals[2])
++    full = Version(*parts) if None not in parts else None
++    return parts, full
++
++
++def _is_any(parts):
++    return parts[0] is None
++
++
++class _Comparator:
++    __slots__ = ("op", "version")
++
++    def __init__(self, op, version):
++        self.op = op
++        self.version = version
++
++    def test(self, v):
++        ver = self.version
++        if self.op == ">=":
++            return v >= ver
++        if self.op == ">":
++            return v > ver
++        if self.op == "<=":
++            return v <= ver
++        if self.op == "<":
++            return v < ver
++        return v == ver
++
++    def __str__(self):
++        return f"{self.op}{_plain(self.version)}"
++
++
++def _comparator(token):
++    """Desugar one comparator token (operator already joined to its operand)."""
++    m = _CMP_RE.fullmatch(token)
++    op = m.group(1) or "="
++    parts, full = _parse_operand(m.group(2))
++
++    if _is_any(parts):
++        if op in (">", "<"):
++            raise ValueError(f"operator {op!r} requires a version: {token!r}")
++        return []
++
++    if op in ("=",):
++        if full is not None:
++            return [_Comparator("=", full)]
++        return [_Comparator(">=", _floor(parts)), _Comparator("<", _lowest_pre(_next(parts)))]
++
++    if op == ">":
++        if full is not None:
++            return [_Comparator(">", full)]
++        return [_Comparator(">=", _next(parts))]
++
++    if op == ">=":
++        return [_Comparator(">=", full if full is not None else _floor(parts))]
++
++    if op == "<":
++        if full is not None:
++            return [_Comparator("<", full)]
++        return [_Comparator("<", _lowest_pre(_floor(parts)))]
++
++    if op == "<=":
++        if full is not None:
++            return [_Comparator("<=", full)]
++        return [_Comparator("<", _lowest_pre(_next(parts)))]
++
++    lower = full if full is not None else _floor(parts)
++    m_, n_, p_ = parts
++
++    if op == "~":
++        if n_ is None:
++            upper = Version(m_ + 1, 0, 0)
++        else:
++            upper = Version(m_, n_ + 1, 0)
++    else:  # "^"
++        if m_ > 0:
++            upper = Version(m_ + 1, 0, 0)
++        elif n_ is None:
++            upper = Version(1, 0, 0)
++        elif n_ > 0 or p_ is None:
++            upper = Version(0, n_ + 1, 0)
++        else:
++            upper = Version(0, 0, p_ + 1)
++    return [_Comparator(">=", lower), _Comparator("<", _lowest_pre(upper))]
++
++
++def _hyphen(a, b):
++    pa, fa = _parse_operand(a)
++    pb, fb = _parse_operand(b)
++    out = []
++    if not _is_any(pa):
++        out.append(_Comparator(">=", fa if fa is not None else _floor(pa)))
++    if not _is_any(pb):
++        if fb is not None:
++            out.append(_Comparator("<=", fb))
++        else:
++            out.append(_Comparator("<", _lowest_pre(_next(pb))))
++    return out
++
++
++def _parse_set(text):
++    tokens = text.split()
++    items = []
++    i = 0
++    while i < len(tokens):
++        t = tokens[i]
++        if t in _OPS_ONLY:
++            if i + 1 >= len(tokens):
++                raise ValueError(f"operator without version: {text!r}")
++            items.append(t + tokens[i + 1])
++            i += 2
++        else:
++            items.append(t)
++            i += 1
++
++    comps = []
++    i = 0
++    while i < len(items):
++        if i + 1 < len(items) and items[i + 1] == "-":
++            if i + 2 >= len(items):
++                raise ValueError(f"incomplete hyphen range: {text!r}")
++            comps.extend(_hyphen(items[i], items[i + 2]))
++            i += 3
++        else:
++            comps.extend(_comparator(items[i]))
++            i += 1
++    return comps
++
++
++def _coerce(version):
++    if isinstance(version, Version):
++        return version
++    return Version.parse(version)
++
+ 
+ class Range:
+     def __init__(self, spec):
+-        raise NotImplementedError
++        if not isinstance(spec, str):
++            raise ValueError(f"range spec must be a string: {spec!r}")
++        self._sets = [_parse_set(part) for part in spec.split("||")]
+ 
+     def matches(self, version, include_prerelease=False):
+-        raise NotImplementedError
++        v = _coerce(version)
++        for comps in self._sets:
++            if not all(c.test(v) for c in comps):
++                continue
++            if v.is_prerelease and not include_prerelease:
++                rel = v.release_tuple()
++                if not any(c.version.is_prerelease and c.version.release_tuple() == rel
++                           for c in comps):
++                    continue
++            return True
++        return False
+ 
+     def __str__(self):
+-        raise NotImplementedError
++        return " || ".join(
++            " ".join(str(c) for c in comps) if comps else "*" for comps in self._sets
++        )
+ 
+ 
+ def satisfies(version, spec, include_prerelease=False):
+-    raise NotImplementedError
++    return Range(spec).matches(version, include_prerelease)
+ 
+ 
+ def max_satisfying(versions, spec, include_prerelease=False):
+-    raise NotImplementedError
++    r = spec if isinstance(spec, Range) else Range(spec)
++    best = None
++    best_v = None
++    for item in versions:
++        try:
++            v = _coerce(item)
++        except ValueError:
++            continue
++        if not r.matches(v, include_prerelease):
++            continue
++        if best_v is None or v > best_v:
++            best, best_v = item, v
++    return best

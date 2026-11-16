@@ -1,0 +1,84 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/calendar.py /home/agent/lab-work/p3/runs/calib1_t6_recur_B1_1_1116-082631/repo/recur/calendar.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/calendar.py	2026-11-16 08:16:27.405709700 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t6_recur_B1_1_1116-082631/repo/recur/calendar.py	2026-11-16 08:27:02.393216000 +0800
+@@ -47,12 +47,12 @@
+         for ev in self.events.values():
+             length = dt.timedelta(minutes=ev.minutes)
+             for s in ev.occurrence_starts():
+-                if s > end:
++                if s >= end:
+                     break
+                 e = s + length
+-                if e >= start:
++                if e > start:
+                     out.append((s, e, ev.id, ev.title))
+-        out.sort(key=lambda o: o[0])
++        out.sort(key=lambda o: (o[0], o[2]))
+         return out
+ 
+     def conflicts(self, start, end):
+@@ -65,10 +65,9 @@
+         for i in range(len(occ)):
+             for j in range(i + 1, len(occ)):
+                 a, b = occ[i], occ[j]
+-                if b[0] > a[1]:
++                if b[0] >= a[1]:      # touching intervals do not conflict
+                     continue
+                 lo, hi = max(a[0], b[0]), min(a[1], b[1])
+-                ids = (a[2], b[2])
+-                out.append((ids[0], ids[1], lo, hi))
++                out.append((min(a[2], b[2]), max(a[2], b[2]), lo, hi))
+         out.sort(key=lambda c: (c[2], c[0], c[1]))
+         return out
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/dates.py /home/agent/lab-work/p3/runs/calib1_t6_recur_B1_1_1116-082631/repo/recur/dates.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/dates.py	2026-11-16 08:16:27.380636900 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t6_recur_B1_1_1116-082631/repo/recur/dates.py	2026-11-16 08:26:53.433216000 +0800
+@@ -11,7 +11,8 @@
+ 
+ def add_months(year, month, n):
+     """(year, month) shifted by n months."""
+-    return year + (month + n) // 12, (month + n) % 12 or 12
++    idx = month - 1 + n
++    return year + idx // 12, idx % 12 + 1
+ 
+ 
+ def week_start(d):
+@@ -40,7 +41,6 @@
+     dim = days_in_month(year, month)
+     if day < 0:
+         day = dim + 1 + day
+-    day = min(day, dim)
+-    if day < 1:
++    if day < 1 or day > dim:
+         return None
+     return dt.date(year, month, day)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/rules.py /home/agent/lab-work/p3/runs/calib1_t6_recur_B1_1_1116-082631/repo/recur/rules.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t6_recur/repo/recur/rules.py	2026-11-16 08:16:27.385147200 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t6_recur_B1_1_1116-082631/repo/recur/rules.py	2026-11-16 08:26:54.925216000 +0800
+@@ -46,13 +46,13 @@
+         """Yield occurrence dates in increasing order, honouring COUNT and UNTIL."""
+         produced = 0
+         for d in self._candidates(dtstart):
+-            if d in skip:
+-                continue
+-            if self.until is not None and d >= self.until:
++            if self.until is not None and d > self.until:
+                 return
+             if self.count is not None and produced >= self.count:
+                 return
+-            produced += 1
++            produced += 1          # excluded dates still count towards COUNT
++            if d in skip:
++                continue
+             yield d
+ 
+     def _candidates(self, dtstart):
+@@ -65,7 +65,7 @@
+                     yield d
+                 d += dt.timedelta(days=self.interval)
+         elif f == "WEEKLY":
+-            wdays = [w for _, w in self.byday] or [dtstart.weekday()]
++            wdays = sorted({w for _, w in self.byday} or {dtstart.weekday()})
+             ws = dates.week_start(dtstart)
+             k = 0
+             while True:

@@ -1,0 +1,361 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/api.py /home/agent/lab-work/p3/runs/calib1_t5_minire_B1_2_1116-082742/repo/minire/api.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/api.py	2026-11-16 08:14:46.046218100 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t5_minire_B1_2_1116-082742/repo/minire/api.py	2026-11-16 08:28:25.533216000 +0800
+@@ -5,7 +5,45 @@
+ 
+ 
+ class Match:
+-    pass
++    def __init__(self, re, string, spans):
++        self.re = re
++        self.string = string
++        self._spans = spans  # spans[0] is the whole match, spans[i] group i (or None)
++
++    def _check(self, n):
++        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= self.re.groups:
++            raise IndexError("no such group")
++        return n
++
++    def _span_of(self, n):
++        sp = self._spans[self._check(n)]
++        return (-1, -1) if sp is None else sp
++
++    def _text_of(self, n):
++        sp = self._spans[self._check(n)]
++        return None if sp is None else self.string[sp[0]:sp[1]]
++
++    def group(self, *indexes):
++        if not indexes:
++            indexes = (0,)
++        vals = tuple(self._text_of(i) for i in indexes)
++        return vals[0] if len(vals) == 1 else vals
++
++    def groups(self, default=None):
++        out = []
++        for i in range(1, self.re.groups + 1):
++            t = self._text_of(i)
++            out.append(default if t is None else t)
++        return tuple(out)
++
++    def span(self, n=0):
++        return self._span_of(n)
++
++    def start(self, n=0):
++        return self._span_of(n)[0]
++
++    def end(self, n=0):
++        return self._span_of(n)[1]
+ 
+ 
+ class Pattern:
+@@ -13,26 +51,144 @@
+         self.pattern = pattern
+         self._node, self.groups = parse(pattern)
+ 
++    def _make(self, s, st, res):
++        end, caps = res
++        spans = [(st, end)] + list(caps)
++        return Match(self, s, spans)
++
++    def match(self, s):
++        res = run(self._node, self.groups, s, 0, False)
++        return None if res is None else self._make(s, 0, res)
++
++    def fullmatch(self, s):
++        res = run(self._node, self.groups, s, 0, False, must_end=True)
++        return None if res is None else self._make(s, 0, res)
++
++    def _search_from(self, s, pos, must_advance):
++        for st in range(pos, len(s) + 1):
++            # An empty match is only forbidden at the position where the search started.
++            res = run(self._node, self.groups, s, st, must_advance and st == pos)
++            if res is not None:
++                return self._make(s, st, res)
++        return None
++
++    def search(self, s):
++        return self._search_from(s, 0, False)
++
++    def finditer(self, s):
++        pos, must_advance = 0, False
++        while pos <= len(s):
++            m = self._search_from(s, pos, must_advance)
++            if m is None:
++                return
++            yield m
++            pos = m.end()
++            must_advance = m.start() == m.end()
++
++    def findall(self, s):
++        out = []
++        for m in self.finditer(s):
++            if self.groups == 0:
++                out.append(m.group())
++            elif self.groups == 1:
++                g = m.group(1)
++                out.append("" if g is None else g)
++            else:
++                out.append(tuple("" if g is None else g for g in m.groups()))
++        return out
++
++    def sub(self, repl, s, count=0):
++        template = _parse_template(repl, self.groups)
++        pieces, last, done = [], 0, 0
++        for m in self.finditer(s):
++            if count > 0 and done >= count:
++                break
++            pieces.append(s[last:m.start()])
++            pieces.append(_expand(template, m))
++            last = m.end()
++            done += 1
++        pieces.append(s[last:])
++        return "".join(pieces)
++
++
++def _parse_template(repl, ngroups):
++    """Turn a replacement string into a list of literal strings and group numbers (ints)."""
++    parts, buf, i, n = [], [], 0, len(repl)
++
++    def ref(num):
++        if num > ngroups:
++            raise RegexError("invalid group reference %d" % num)
++        if buf:
++            parts.append("".join(buf))
++            buf.clear()
++        parts.append(num)
++
++    while i < n:
++        c = repl[i]
++        if c != "\\":
++            buf.append(c)
++            i += 1
++            continue
++        if i + 1 >= n:
++            raise RegexError("bad escape (end of pattern)")
++        e = repl[i + 1]
++        i += 2
++        if e in "123456789":
++            ref(int(e))
++        elif e == "g":
++            if i >= n or repl[i] != "<":
++                raise RegexError("missing <")
++            j = repl.find(">", i)
++            if j < 0:
++                raise RegexError("missing >, unterminated name")
++            body = repl[i + 1:j]
++            if not body.isdigit():
++                raise RegexError("bad group reference")
++            ref(int(body))
++            i = j + 1
++        elif e == "\\":
++            buf.append("\\")
++        elif e == "n":
++            buf.append("\n")
++        elif e == "t":
++            buf.append("\t")
++        else:
++            raise RegexError("bad escape \\%s" % e)
++    if buf:
++        parts.append("".join(buf))
++    return parts
++
++
++def _expand(template, m):
++    out = []
++    for part in template:
++        if isinstance(part, int):
++            t = m.group(part)
++            out.append("" if t is None else t)
++        else:
++            out.append(part)
++    return "".join(out)
++
+ 
+ def compile(pattern):
+     return Pattern(pattern)
+ 
+ 
+ def match(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).match(s)
+ 
+ 
+ def search(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).search(s)
+ 
+ 
+ def fullmatch(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).fullmatch(s)
+ 
+ 
+ def findall(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).findall(s)
+ 
+ 
+ def sub(pattern, repl, s, count=0):
+-    raise NotImplementedError
++    return compile(pattern).sub(repl, s, count)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/matcher.py /home/agent/lab-work/p3/runs/calib1_t5_minire_B1_2_1116-082742/repo/minire/matcher.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/matcher.py	2026-11-16 08:14:46.039322600 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t5_minire_B1_2_1116-082742/repo/minire/matcher.py	2026-11-16 08:28:57.297216000 +0800
+@@ -1,4 +1,30 @@
+ """Backtracking matcher over the AST produced by minire.parser (see its docstring)."""
++import sys
++
++_WORD_RANGES = [(48, 57), (65, 90), (95, 95), (97, 122)]
++
++
++def _in_ranges(c, ranges):
++    for lo, hi in ranges:
++        if lo <= c <= hi:
++            return True
++    return False
++
++
++def _is_word(ch):
++    return _in_ranges(ord(ch), _WORD_RANGES)
++
++
++def _char_pred(node):
++    """Predicate for single-character nodes (lit, any, set)."""
++    t = node[0]
++    if t == "lit":
++        target = node[1]
++        return lambda ch: ch == target
++    if t == "any":
++        return lambda ch: ch != "\n"
++    neg, items = node[1], node[2]
++    return lambda ch: _in_ranges(ord(ch), items) != neg
+ 
+ 
+ def run(node, ngroups, s, st, must_advance, must_end=False):
+@@ -11,4 +37,125 @@
+     must backtrack for another way to match). If must_end is true, only a match with
+     end == len(s) is acceptable.
+     """
+-    raise NotImplementedError
++    n = len(s)
++
++    def fin(j, caps):
++        if must_end and j != n:
++            return None
++        if must_advance and j == st:
++            return None
++        return (j, caps)
++
++    def m(nd, i, caps, k):
++        t = nd[0]
++        if t == "lit" or t == "any" or t == "set":
++            if i < n and _char_pred(nd)(s[i]):
++                return k(i + 1, caps)
++            return None
++        if t == "cat":
++            return seq(nd[1], 0, i, caps, k)
++        if t == "alt":
++            for branch in nd[1]:
++                r = m(branch, i, caps, k)
++                if r is not None:
++                    return r
++            return None
++        if t == "group":
++            idx, sub = nd[1], nd[2]
++            start = i
++
++            def close(j, c):
++                c = c[:idx - 1] + ((start, j),) + c[idx:]
++                return k(j, c)
++
++            return m(sub, i, caps, close)
++        if t == "ncgroup":
++            return m(nd[1], i, caps, k)
++        if t == "rep":
++            return rep(nd, i, caps, k)
++        if t == "bol":
++            return k(i, caps) if i == 0 else None
++        if t == "eol":
++            return k(i, caps) if (i == n or (i == n - 1 and s[i] == "\n")) else None
++        if t == "wordb":
++            before = i > 0 and _is_word(s[i - 1])
++            after = i < n and _is_word(s[i])
++            at_boundary = before != after
++            return k(i, caps) if at_boundary != nd[1] else None
++        if t == "backref":
++            span = caps[nd[1] - 1]
++            if span is None:
++                return None
++            a, b = span
++            sub_text = s[a:b]
++            if s.startswith(sub_text, i):
++                return k(i + len(sub_text), caps)
++            return None
++        raise AssertionError("unknown node %r" % (t,))
++
++    def seq(items, idx, i, caps, k):
++        if idx == len(items):
++            return k(i, caps)
++        return m(items[idx], i, caps,
++                 lambda j, c: seq(items, idx + 1, j, c, k))
++
++    def rep(nd, i, caps, k):
++        _, sub, lo, hi, greedy = nd
++        if sub[0] in ("lit", "any", "set"):
++            # Fast path: single-character repetition, no recursion needed.
++            pred = _char_pred(sub)
++            cnt, j = 0, i
++            while (hi is None or cnt < hi) and j < n and pred(s[j]):
++                cnt += 1
++                j += 1
++            if cnt < lo:
++                return None
++            counts = range(cnt, lo - 1, -1) if greedy else range(lo, cnt + 1)
++            for c in counts:
++                r = k(i + c, caps)
++                if r is not None:
++                    return r
++            return None
++
++        def again(count, pos, cps):
++            def more():
++                if hi is not None and count >= hi:
++                    return None
++
++                def iterate(j, c):
++                    # An empty iteration beyond the minimum cannot make progress: accept it
++                    # once (keeping its captures) and leave the loop, as re does.
++                    if j == pos and count >= lo:
++                        return k(j, c)
++                    return again(count + 1, j, c)
++
++                return m(sub, pos, cps, iterate)
++
++            def done():
++                if count >= lo:
++                    return k(pos, cps)
++                return None
++
++            if greedy:
++                r = more()
++                if r is not None:
++                    return r
++                return done()
++            r = done()
++            if r is not None:
++                return r
++            return more()
++
++        return again(0, i, caps)
++
++    # Repetition and concatenation recurse once per step; raise the limit so
++    # short inputs with nested constructs do not hit the default ceiling.
++    old_limit = sys.getrecursionlimit()
++    needed = 2000 + 40 * (n + 1)
++    if needed > old_limit:
++        sys.setrecursionlimit(needed)
++    try:
++        return m(node, st, (None,) * ngroups, fin)
++    finally:
++        if needed > old_limit:
++            sys.setrecursionlimit(old_limit)

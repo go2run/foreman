@@ -1,0 +1,405 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/api.py /home/agent/lab-work/p3/runs/calib1_t5_minire_B2_1_1116-082211/repo/minire/api.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/api.py	2026-11-16 08:14:46.046218100 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t5_minire_B2_1_1116-082211/repo/minire/api.py	2026-11-16 08:37:32.749216000 +0800
+@@ -5,7 +5,54 @@
+ 
+ 
+ class Match:
+-    pass
++    def __init__(self, pattern_obj, string, pos, endpos, caps):
++        self.re = pattern_obj
++        self.string = string
++        self.pos = pos
++        self.endpos = endpos
++        self._caps = caps  # tuple of length ngroups, entries (start, end) or None
++
++    def _get_span(self, n):
++        if not isinstance(n, int):
++            raise IndexError("no such group")
++        if n == 0:
++            return (self.pos, self.endpos)
++        if 1 <= n <= len(self._caps):
++            span = self._caps[n - 1]
++            return (-1, -1) if span is None else span
++        raise IndexError("no such group")
++
++    def group(self, *indexes):
++        if not indexes:
++            indexes = (0,)
++        results = []
++        for idx in indexes:
++            st, en = self._get_span(idx)
++            if (st, en) == (-1, -1):
++                results.append(None)
++            else:
++                results.append(self.string[st:en])
++        if len(indexes) == 1:
++            return results[0]
++        return tuple(results)
++
++    def groups(self, default=None):
++        out = []
++        for span in self._caps:
++            if span is None:
++                out.append(default)
++            else:
++                out.append(self.string[span[0]:span[1]])
++        return tuple(out)
++
++    def span(self, n=0):
++        return self._get_span(n)
++
++    def start(self, n=0):
++        return self._get_span(n)[0]
++
++    def end(self, n=0):
++        return self._get_span(n)[1]
+ 
+ 
+ class Pattern:
+@@ -13,26 +60,166 @@
+         self.pattern = pattern
+         self._node, self.groups = parse(pattern)
+ 
++    def match(self, s):
++        res = run(self._node, self.groups, s, 0, must_advance=False, must_end=False)
++        if res is None:
++            return None
++        end_pos, caps = res
++        return Match(self, s, 0, end_pos, caps)
++
++    def search(self, s):
++        for st in range(len(s) + 1):
++            res = run(self._node, self.groups, s, st, must_advance=False, must_end=False)
++            if res is not None:
++                end_pos, caps = res
++                return Match(self, s, st, end_pos, caps)
++        return None
++
++    def fullmatch(self, s):
++        res = run(self._node, self.groups, s, 0, must_advance=False, must_end=True)
++        if res is None:
++            return None
++        end_pos, caps = res
++        return Match(self, s, 0, end_pos, caps)
++
++    def finditer(self, s):
++        pos = 0
++        must_advance = False
++        while pos <= len(s):
++            m = None
++            for st in range(pos, len(s) + 1):
++                adv = (st == pos and must_advance)
++                res = run(self._node, self.groups, s, st, must_advance=adv, must_end=False)
++                if res is not None:
++                    end_pos, caps = res
++                    m = Match(self, s, st, end_pos, caps)
++                    break
++            if m is not None:
++                yield m
++                if m.end() == m.start():
++                    must_advance = True
++                    pos = m.end()
++                else:
++                    must_advance = False
++                    pos = m.end()
++            else:
++                break
++
++    def findall(self, s):
++        matches = list(self.finditer(s))
++        if not matches:
++            return []
++        if self.groups == 0:
++            return [m.group(0) for m in matches]
++        elif self.groups == 1:
++            return [m.group(1) if m.group(1) is not None else "" for m in matches]
++        else:
++            return [
++                tuple(m.group(i) if m.group(i) is not None else "" for i in range(1, self.groups + 1))
++                for m in matches
++            ]
++
++    def sub(self, repl, s, count=0):
++        matches = list(self.finditer(s))
++        if count > 0:
++            matches = matches[:count]
++        elif count < 0:
++            # negative count means 0 replacements in Python re
++            matches = []
++
++        if not matches:
++            # Still validate repl template even if no matches
++            _parse_and_expand_template(repl, None, self.groups)
++            return s
++
++        out = []
++        last_idx = 0
++        for m in matches:
++            out.append(s[last_idx:m.start()])
++            expanded = _parse_and_expand_template(repl, m, self.groups)
++            out.append(expanded)
++            last_idx = m.end()
++        out.append(s[last_idx:])
++        return "".join(out)
++
++
++def _parse_and_expand_template(repl, match_obj, max_groups):
++    """Validate template string repl and expand using match_obj.
++    If match_obj is None, only validates repl.
++    Raises RegexError on invalid syntax or out-of-range group.
++    """
++    i = 0
++    n = len(repl)
++    res = []
++    while i < n:
++        c = repl[i]
++        if c != "\\":
++            res.append(c)
++            i += 1
++            continue
++
++        i += 1
++        if i >= n:
++            raise RegexError("trailing backslash in replacement")
++
++        c2 = repl[i]
++        i += 1
++
++        if c2 == "\\":
++            res.append("\\")
++        elif c2 == "n":
++            res.append("\n")
++        elif c2 == "t":
++            res.append("\t")
++        elif c2 in "123456789":
++            grp_num = int(c2)
++            if grp_num > max_groups:
++                raise RegexError(f"invalid group reference {grp_num}")
++            if match_obj is not None:
++                val = match_obj.group(grp_num)
++                res.append("" if val is None else val)
++        elif c2 == "g":
++            if i >= n or repl[i] != "<":
++                raise RegexError("missing < after \\g in replacement")
++            i += 1  # skip '<'
++            end_bracket = repl.find(">", i)
++            if end_bracket == -1:
++                raise RegexError("unterminated \\g<...> in replacement")
++            num_str = repl[i:end_bracket]
++            i = end_bracket + 1
++            if not num_str.isdigit():
++                raise RegexError(f"invalid group name in \\g<{num_str}>")
++            grp_num = int(num_str)
++            if grp_num > max_groups or grp_num < 0:
++                raise RegexError(f"invalid group reference {grp_num}")
++            if match_obj is not None:
++                val = match_obj.group(grp_num)
++                res.append("" if val is None else val)
++        else:
++            raise RegexError(f"bad escape \\{c2} in replacement")
++
++    return "".join(res)
++
+ 
+ def compile(pattern):
+     return Pattern(pattern)
+ 
+ 
+ def match(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).match(s)
+ 
+ 
+ def search(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).search(s)
+ 
+ 
+ def fullmatch(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).fullmatch(s)
+ 
+ 
+ def findall(pattern, s):
+-    raise NotImplementedError
++    return compile(pattern).findall(s)
+ 
+ 
+ def sub(pattern, repl, s, count=0):
+-    raise NotImplementedError
++    return compile(pattern).sub(repl, s, count=count)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/matcher.py /home/agent/lab-work/p3/runs/calib1_t5_minire_B2_1_1116-082211/repo/minire/matcher.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_minire/repo/minire/matcher.py	2026-11-16 08:14:46.039322600 +0800
++++ /home/agent/lab-work/p3/runs/calib1_t5_minire_B2_1_1116-082211/repo/minire/matcher.py	2026-11-16 08:37:16.125216000 +0800
+@@ -1,6 +1,21 @@
+ """Backtracking matcher over the AST produced by minire.parser (see its docstring)."""
+ 
+ 
++def _is_word(ch):
++    if ch is None:
++        return False
++    o = ord(ch)
++    return (48 <= o <= 57) or (65 <= o <= 90) or (o == 95) or (97 <= o <= 122)
++
++
++def _char_in_ranges(ch, ranges):
++    o = ord(ch)
++    for lo, hi in ranges:
++        if lo <= o <= hi:
++            return True
++    return False
++
++
+ def run(node, ngroups, s, st, must_advance, must_end=False):
+     """Try to match `node` against string `s` starting exactly at index `st`.
+ 
+@@ -11,4 +26,147 @@
+     must backtrack for another way to match). If must_end is true, only a match with
+     end == len(s) is acceptable.
+     """
+-    raise NotImplementedError
++    initial_caps = [None] * ngroups
++
++    def match_node(n, idx, caps, cont):
++        tag = n[0]
++
++        if tag == "lit":
++            ch = n[1]
++            if idx < len(s) and s[idx] == ch:
++                return cont(idx + 1, caps)
++            return None
++
++        elif tag == "any":
++            if idx < len(s) and s[idx] != "\n":
++                return cont(idx + 1, caps)
++            return None
++
++        elif tag == "set":
++            negated, items = n[1], n[2]
++            if idx < len(s):
++                ch = s[idx]
++                in_ranges = _char_in_ranges(ch, items)
++                matched = (not in_ranges) if negated else in_ranges
++                if matched:
++                    return cont(idx + 1, caps)
++            return None
++
++        elif tag == "cat":
++            items = n[1]
++            def match_cat(i, curr_idx, curr_caps):
++                if i == len(items):
++                    return cont(curr_idx, curr_caps)
++                return match_node(items[i], curr_idx, curr_caps,
++                                  lambda next_idx, next_caps: match_cat(i + 1, next_idx, next_caps))
++            return match_cat(0, idx, caps)
++
++        elif tag == "alt":
++            branches = n[1]
++            for branch in branches:
++                res = match_node(branch, idx, caps, cont)
++                if res is not None:
++                    return res
++            return None
++
++        elif tag == "group":
++            group_idx, subnode = n[1], n[2]
++            def after_subnode(next_idx, next_caps):
++                new_caps = list(next_caps)
++                new_caps[group_idx - 1] = (idx, next_idx)
++                return cont(next_idx, new_caps)
++            return match_node(subnode, idx, caps, after_subnode)
++
++        elif tag == "ncgroup":
++            return match_node(n[1], idx, caps, cont)
++
++        elif tag == "bol":
++            if idx == 0:
++                return cont(idx, caps)
++            return None
++
++        elif tag == "eol":
++            # $ matches at the very end or just before a final "\n"
++            if idx == len(s) or (idx == len(s) - 1 and s[idx] == "\n"):
++                return cont(idx, caps)
++            return None
++
++        elif tag == "wordb":
++            negated = n[1]
++            prev_ch = s[idx - 1] if idx > 0 else None
++            curr_ch = s[idx] if idx < len(s) else None
++            is_boundary = (_is_word(prev_ch) != _is_word(curr_ch))
++            if (not is_boundary) if negated else is_boundary:
++                return cont(idx, caps)
++            return None
++
++        elif tag == "backref":
++            group_idx = n[1]
++            ref_span = caps[group_idx - 1]
++            if ref_span is None:
++                return None
++            ref_str = s[ref_span[0]:ref_span[1]]
++            ref_len = len(ref_str)
++            if idx + ref_len <= len(s) and s[idx:idx + ref_len] == ref_str:
++                return cont(idx + ref_len, caps)
++            return None
++
++        elif tag == "rep":
++            subnode, lo, hi, greedy = n[1], n[2], n[3], n[4]
++
++            def match_rep(k, curr_idx, curr_caps, rep_cont):
++                # k iterations done so far
++                if hi is not None and k == hi:
++                    return rep_cont(curr_idx, curr_caps)
++
++                if k < lo:
++                    def next_step(next_idx, next_caps):
++                        if next_idx == curr_idx:
++                            # 0-width match before lo satisfied:
++                            # continue to satisfy min count lo
++                            return match_rep(k + 1, next_idx, next_caps, rep_cont)
++                        return match_rep(k + 1, next_idx, next_caps, rep_cont)
++                    return match_node(subnode, curr_idx, curr_caps, next_step)
++
++                # k >= lo: we can either try another iteration or try rep_cont
++                if greedy:
++                    def try_more():
++                        def next_step(next_idx, next_caps):
++                            if next_idx == curr_idx:
++                                # zero-width iteration after lo reached:
++                                # stop further repetitions to avoid infinite recursion
++                                return rep_cont(next_idx, next_caps)
++                            return match_rep(k + 1, next_idx, next_caps, rep_cont)
++                        return match_node(subnode, curr_idx, curr_caps, next_step)
++
++                    res = try_more()
++                    if res is not None:
++                        return res
++                    return rep_cont(curr_idx, curr_caps)
++                else:
++                    # lazy
++                    res = rep_cont(curr_idx, curr_caps)
++                    if res is not None:
++                        return res
++
++                    def next_step(next_idx, next_caps):
++                        if next_idx == curr_idx:
++                            # 0-width step cannot be repeated further in lazy mode
++                            return rep_cont(next_idx, next_caps)
++                        return match_rep(k + 1, next_idx, next_caps, rep_cont)
++
++                    return match_node(subnode, curr_idx, curr_caps, next_step)
++
++            return match_rep(0, idx, caps, cont)
++
++        else:
++            raise ValueError(f"Unknown AST node tag: {tag}")
++
++    def top_cont(end_idx, final_caps):
++        if must_end and end_idx != len(s):
++            return None
++        if must_advance and end_idx == st:
++            return None
++        return (end_idx, tuple(final_caps))
++
++    return match_node(node, st, initial_caps, top_cont)

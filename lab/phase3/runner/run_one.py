@@ -1,7 +1,7 @@
 """Run one (arm, task, index) of the phase 3 experiment and append a JSON line to runs.jsonl.
 
 usage: run_one.py ARM TASK IDX [--results DIR] [--time-limit 1200]
-ARM in A, B1, B2, C1, C2; TASK in t1_semver, t2_ledger, t3_calc.
+ARM in A, B1, B2, C1, C2; TASK is a directory under tasks/.
 Work happens under ~/lab-work/p3/runs/<run_id>/ (fresh copy of the task repo); raw logs are
 copied to <results>/logs/<run_id>/.
 """
@@ -32,7 +32,8 @@ ARMS = {
 }
 # hidden/public totals fixed from the reference solutions (a crash must not shrink the total)
 SUP_DESIGN = os.environ.get("P3_SUP_DESIGN", "fresh-nocache")
-TOTALS = {"t1_semver": (12, 29), "t2_ledger": (9, 23), "t3_calc": (10, 33)}
+TOTALS = {"t1_semver": (12, 29), "t2_ledger": (9, 23), "t3_calc": (10, 33),
+          "t4_jobq": (9, 42), "t5_minire": (9, 47), "t6_recur": (15, 47)}
 
 BASE_PROMPT = """You are working on a small Python repository in your current directory ({repo}).
 Read TASK.md and complete the task it describes. Run the public tests with
