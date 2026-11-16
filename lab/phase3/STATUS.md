@@ -1,80 +1,96 @@
-# Phase 3 status (2026-11-16 08:05)
+# Phase 3 status (strong model = Opus 5.5 at xhigh effort; no waiting for any reset)
 
-Run tag `full`: 9 of 45 runs recorded.
+## Where things stand
 
-**Stopped on a Claude usage limit (2026-11-16 07:44 local, CST).** It is not the 5-hour
-limit: both Fable callers got `You've hit your Fable limit · resets Nov 18, 4pm (UTC)`. That
-is a Fable-only limit, so arm A and the supervisor of C1 and C2 cannot run before
-**2026-11-18 16:00 UTC**. Haiku and agy are not affected.
+- Tasks t1_semver, t2_ledger, t3_calc (original, easy) and t4_diff, t5_toml, t6_rrule (new, hard,
+  frozen in commit "Phase 3: freeze hard tasks t4-t6"). Retired candidates are in `tasks_retired/`.
+- Run tag `full`, cheap arms only so far: B1 (Haiku) and B2 (agy gemini-3.8-flash-low), 3 runs
+  per task on all six tasks. No A, C1 or C2 run of the new matrix has been done. The earlier Fable
+  records (`full_limit_hit`, the pilot and the first partial full run) stay on record as
+  reference only and are not counted.
+- `results/STOP_CLAUDE` still exists. It was written by the old Fable limit and keeps the runner from
+  starting A, C1 and C2. Remove it when you start the strong-model runs (see below).
 
-What happened in the full run (tag `full`):
+## Why the tasks were made harder after the pilot (honest record)
 
-- B2 (agy, needs no Claude) finished all 9 runs: t1 29/29 ×3; t2 22/23, 23/23, 22/23;
-  t3 33/33 ×3; 83–326 s per run.
-- `t1_semver A 1` reached 29/29 hidden tests and cost $1.92 before the limit cut off its
-  final turn. `t1_semver C2 1` reached 29/29, but the supervisor fell back to automatic
-  "APPROVED" after the limit, with $0.84 of supervisor cost up to then. Both records are kept
-  under tag `full_limit_hit` and are not counted. They will be re-run.
-- No B1 or C1 run of the full matrix has started: the Claude lane stops on any Claude limit,
-  and I followed the instruction to stop rather than run Haiku-only jobs.
-- The pilot (tag `pilot`, all five arms on t2_ledger) is complete. It was committed in b550012.
+The pilot tasks t1-t3 were too easy: B1 got 99-100% hidden-test pass rate and B2 98-100%. With no
+headroom, assistance can only add cost, so the matrix could not answer whether strong-model
+assistance makes a cheap model more efficient. The tasks were therefore redesigned after seeing
+the pilot and the B1/B2 results. **Calibration used only the cheap arms (B1 Haiku, B2 agy), never
+A, C1 or C2 results**, and every round is in `results/calibration.jsonl` (tags calib1..calib4;
+calibration runs are not tagged `full`). Four rounds (initial + 3 adjustments), all saturated:
 
-Usage note: before this the pilot plus about 6 minutes of the full run used up the Fable
-allowance. Measured Fable cost so far: pilot A $2.20, pilot supervisors $1.61 + $0.92,
-full-run A $1.92 + supervisor $0.84, plus a few probe calls (one of $2.11, made before MCP
-tool schemas were excluded). The remaining full run needs about 15 A runs (~$2 each) and
-30 supervised runs (~$0.6–1 of Fable each), roughly 6× what the allowance took today.
-Options for the user:
-(1) wait for the reset and resume, which will probably take several limit windows;
-(2) shrink the matrix, for example 1 run per task per arm first (`--runs 1`);
-(3) replace Fable with Opus as the strong model (README allows "Fable 或 Opus"). That would
-    change the design, so all A and C runs would have to be redone with Opus. Not done
-    without the user's decision.
+| round | tasks | B1 mean | B2 |
+|---|---|---|---|
+| 1 | jobq (7 bugs), minire (regex engine), recur (8 bugs) | 98-100% | 100% |
+| 2 | same + 4/5/5 extra features | 99-100% | 95-100% |
+| 3 | tinywrap (textwrap clone), tinytoml, tinyrrule (written semantics) | 99-100% | 100% (one timeout) |
+| 4 | tinydiff (difflib clone), tinytoml + dumps, tinyrrule with only a dateutil oracle | 100% | 92-100% |
 
-Resume after the limit resets (completed runs are skipped automatically):
+The target of 40-90% B1 mean was **not reached**: Haiku solves every task I could build in this
+form. The three tasks were frozen anyway after the adjustment budget (3 rounds) was used.
+Expect little headroom on quality; the comparison will mostly be about time and cost. The
+tasks are differential tests against the standard library (`difflib`, `tomllib`) or `dateutil`
+(expected outputs embedded in the hidden test file; the worker gets an opaque oracle for
+t6_rrule). The hidden tests also reject library code that imports the oracle module.
 
-Resume after the limit resets (completed runs are skipped automatically):
+## Cheap-arm results so far (tag `full`, 3 runs each, hidden-test pass rate)
+
+| task | B1 Haiku | B2 agy flash-low |
+|---|---|---|
+| t1_semver | 100% (29/29 x3), ~99 s, $0.02 | 100%, ~134 s |
+| t2_ledger | 99% (22/23, 23/23, 23/23), ~43 s, $0.013 | 97%, ~111 s |
+| t3_calc | 100%, ~79 s, $0.021 | 100%, ~227 s |
+| t4_diff | 100% (37/37 x3), ~43 s, $0.016 | 100%, ~128 s |
+| t5_toml | 100% (53/53 x3), ~255 s, $0.072 | 99% (53, 53, 51 of 53), ~340 s |
+| t6_rrule | 99% (37/38, 38/38, 38/38), all three ~1200 s (two hit the 20 min limit), $0.055-0.20 | **3% (1/38 x3), all three timed out at 1200 s** |
+
+t6_rrule is the only task with a real quality gap: B2 spent the whole 20 minutes in each run,
+ended with a non-working library (public tests 0 of 4 passing) and a result with `is_error`.
+B1 passes but is slow and expensive there, because it uses the oracle heavily. A fourth B2 run in
+calibration (tag calib4) got 35/38 in 1023 s, so B2's t6 result is high-variance.
+Everything else is saturated, so on t1-t5 an assistant cannot raise quality for B1 or B2; the
+comparison there is about cost and time only.
+
+## Pre-registered plan for the strong-model runs (nothing waits for a reset)
+
+Strong model: **Opus 5.5 at xhigh effort** (`claude -p --model opus --effort xhigh`), for arm A and
+for the supervisor of C1 and C2. The runner and the supervisor daemon take it as settings (not
+hardcoded): env `P3_STRONG_MODEL` (default `opus`) and `P3_STRONG_EFFORT` (default `xhigh`);
+`supervisor.py` has `--model` and `--effort`; `run_one.py` records `effort` and `strong_model`
+in every run record. (Changed in this round; earlier records say `fable` and are reference only.)
+
+Runs, all under tag `full`, decided before seeing any A or C result:
+
+- t4_diff, t5_toml, t6_rrule: arms A, C1, C2, **3 runs each** (27 runs).
+- t1_semver, t2_ledger, t3_calc: arms A, C1, C2, **1 run each** (9 runs), enough to confirm the
+  easy-task pattern.
+- Total 36 strong-model runs: 12 arm A runs and 24 supervised runs.
+
+Resume commands (from the repo root; completed runs are skipped, so these are safe to repeat;
+do not pass `--write-status`, it would overwrite this file):
 
 ```bash
-rm lab/phase3/results/STOP_CLAUDE
-python3 lab/phase3/runner/matrix.py --tag full
+export PATH="/usr/local/share/npm-global/bin:$HOME/.local/bin:$PATH"
+rm lab/phase3/results/STOP_CLAUDE      # old Fable limit marker; the safeguard guards A, C1, C2
+python3 lab/phase3/runner/matrix.py --tag full --tasks t4_diff,t5_toml,t6_rrule --arms A,C1,C2 --runs 3
+python3 lab/phase3/runner/matrix.py --tag full --tasks t1_semver,t2_ledger,t3_calc --arms A,C1,C2 --runs 1
+# optional overrides: P3_STRONG_MODEL=opus P3_STRONG_EFFORT=xhigh
 ```
 
-Remaining runs (task, arm, index):
+If a Claude usage limit is hit, the runner re-tags that record `full_limit_hit`, rewrites
+`STOP_CLAUDE` and stops the Claude lane; rerun the same commands after removing the file again.
 
-- t1_semver A 1
-- t1_semver B1 1
-- t1_semver C1 1
-- t1_semver C2 1
-- t2_ledger A 1
-- t2_ledger B1 1
-- t2_ledger C1 1
-- t2_ledger C2 1
-- t3_calc A 1
-- t3_calc B1 1
-- t3_calc C1 1
-- t3_calc C2 1
-- t1_semver A 2
-- t1_semver B1 2
-- t1_semver C1 2
-- t1_semver C2 2
-- t2_ledger A 2
-- t2_ledger B1 2
-- t2_ledger C1 2
-- t2_ledger C2 2
-- t3_calc A 2
-- t3_calc B1 2
-- t3_calc C1 2
-- t3_calc C2 2
-- t1_semver A 3
-- t1_semver B1 3
-- t1_semver C1 3
-- t1_semver C2 3
-- t2_ledger A 3
-- t2_ledger B1 3
-- t2_ledger C1 3
-- t2_ledger C2 3
-- t3_calc A 3
-- t3_calc B1 3
-- t3_calc C1 3
-- t3_calc C2 3
+Estimated strong-model cost (an estimate, not measured: no Opus xhigh run has been done): the
+Fable pilot cost about $2 per A run and $0.6-1.6 of supervisor per C run for a medium task. Take
+$1-4 per A run, so $12-50 for 12 runs, and $0.5-2 per supervised run, so $12-48 for 24 runs;
+about $25-100 API-equivalent in total. Xhigh effort and the longer t4-t6 tasks (up to 20 min)
+push toward the upper end. Measure the first runs and adjust.
+
+## Reading the result honestly
+
+The original brief's success criterion (C more efficient than A only if quality is not below A and
+cost is lower, and better than B) can only be satisfied on t6_rrule for quality, since the cheap
+arms already match any strong arm on t1-t5. If B1 is as good as A everywhere except time, the
+likely verdict is negative: assistance cannot beat the cheap model alone on quality, and adds
+cost. Report that if it is what the data say.

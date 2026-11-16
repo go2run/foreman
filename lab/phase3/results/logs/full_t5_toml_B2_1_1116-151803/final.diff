@@ -1,0 +1,963 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/errors.py /home/agent/lab-work/p3/runs/full_t5_toml_B2_1_1116-151803/repo/tinytoml/errors.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/errors.py	2026-11-16 13:39:58.997396700 +0800
++++ /home/agent/lab-work/p3/runs/full_t5_toml_B2_1_1116-151803/repo/tinytoml/errors.py	2026-11-16 15:18:59.777216000 +0800
+@@ -1,2 +1,2 @@
+ class TOMLDecodeError(ValueError):
+-    """Raised for every invalid TOML document."""
++    """An error raised if a document is not valid TOML."""
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/parser.py /home/agent/lab-work/p3/runs/full_t5_toml_B2_1_1116-151803/repo/tinytoml/parser.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/parser.py	2026-11-16 13:39:58.999748100 +0800
++++ /home/agent/lab-work/p3/runs/full_t5_toml_B2_1_1116-151803/repo/tinytoml/parser.py	2026-11-16 15:19:57.997216000 +0800
+@@ -1,12 +1,695 @@
+-"""TOML parser: loads() and load(). Add modules (lexer, values, ...) as you see fit."""
++import re
++from datetime import date, datetime, time, timedelta, timezone, tzinfo
++from functools import lru_cache
++from typing import Any, Callable, Dict, List, Optional, Set, Tuple
++
+ from .errors import TOMLDecodeError
+ 
++_TIME_RE_STR = r"([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])(?:\.([0-9]{1,6})[0-9]*)?"
++
++RE_NUMBER = re.compile(
++    r"""
++0
++(?:
++    x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*   # hex
++    |
++    b[01](?:_?[01])*                 # bin
++    |
++    o[0-7](?:_?[0-7])*               # oct
++)
++|
++[+-]?(?:0|[1-9](?:_?[0-9])*)         # dec, integer part
++(?P<floatpart>
++    (?:\.[0-9](?:_?[0-9])*)?         # optional fractional part
++    (?:[eE][+-]?[0-9](?:_?[0-9])*)?  # optional exponent part
++)
++""",
++    flags=re.VERBOSE,
++)
++RE_LOCALTIME = re.compile(_TIME_RE_STR)
++RE_DATETIME = re.compile(
++    rf"""
++([0-9]{{4}})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])  # date, e.g. 1988-10-27
++(?:
++    [Tt ]
++    {_TIME_RE_STR}
++    (?:([Zz])|([+-])([01][0-9]|2[0-3]):([0-5][0-9]))?  # optional time offset
++)?
++""",
++    flags=re.VERBOSE,
++)
++
++
++@lru_cache(maxsize=None)
++def _cached_tz(hour_str: str, minute_str: str, sign_str: str) -> timezone:
++    sign = 1 if sign_str == "+" else -1
++    return timezone(
++        timedelta(
++            hours=sign * int(hour_str),
++            minutes=sign * int(minute_str),
++        )
++    )
++
++
++def match_to_datetime(match: re.Match) -> datetime | date:
++    (
++        year_str,
++        month_str,
++        day_str,
++        hour_str,
++        minute_str,
++        sec_str,
++        micros_str,
++        zulu_time,
++        offset_sign_str,
++        offset_hour_str,
++        offset_minute_str,
++    ) = match.groups()
++    year, month, day = int(year_str), int(month_str), int(day_str)
++    if hour_str is None:
++        return date(year, month, day)
++    hour, minute, sec = int(hour_str), int(minute_str), int(sec_str)
++    micros = int(micros_str.ljust(6, "0")) if micros_str else 0
++    if offset_sign_str:
++        tz: tzinfo | None = _cached_tz(
++            offset_hour_str, offset_minute_str, offset_sign_str
++        )
++    elif zulu_time:
++        tz = timezone.utc
++    else:  # local date-time
++        tz = None
++    return datetime(year, month, day, hour, minute, sec, micros, tzinfo=tz)
++
++
++def match_to_localtime(match: re.Match) -> time:
++    hour_str, minute_str, sec_str, micros_str = match.groups()
++    micros = int(micros_str.ljust(6, "0")) if micros_str else 0
++    return time(int(hour_str), int(minute_str), int(sec_str), micros)
++
++
++def match_to_number(match: re.Match, parse_float: Callable[[str], Any]) -> Any:
++    if match.group("floatpart"):
++        return parse_float(match.group())
++    return int(match.group(), 0)
++
++
++ASCII_CTRL = frozenset(chr(i) for i in range(32)) | frozenset(chr(127))
++ILLEGAL_BASIC_STR_CHARS = ASCII_CTRL - frozenset("\t")
++ILLEGAL_MULTILINE_BASIC_STR_CHARS = ASCII_CTRL - frozenset("\t\n")
++ILLEGAL_LITERAL_STR_CHARS = ILLEGAL_BASIC_STR_CHARS
++ILLEGAL_MULTILINE_LITERAL_STR_CHARS = ILLEGAL_MULTILINE_BASIC_STR_CHARS
++ILLEGAL_COMMENT_CHARS = ILLEGAL_BASIC_STR_CHARS
++
++TOML_WS = frozenset(" \t")
++TOML_WS_AND_NEWLINE = TOML_WS | frozenset("\n")
++BARE_KEY_CHARS = frozenset(
++    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
++)
++KEY_INITIAL_CHARS = BARE_KEY_CHARS | frozenset("\"'")
++HEXDIGIT_CHARS = frozenset("abcdefABCDEF0123456789")
++
++BASIC_STR_ESCAPE_REPLACEMENTS = {
++    "\\b": "\u0008",
++    "\\t": "\u0009",
++    "\\n": "\u000A",
++    "\\f": "\u000C",
++    "\\r": "\u000D",
++    '\\"': "\u0022",
++    "\\\\": "\u005C",
++}
++
++Key = Tuple[str, ...]
++Pos = int
++
++
++class Flags:
++    FROZEN = 0
++    EXPLICIT_NEST = 1
++
++    def __init__(self) -> None:
++        self._flags: dict[str, dict[Any, Any]] = {}
++        self._pending_flags: set[tuple[Key, int]] = set()
++
++    def add_pending(self, key: Key, flag: int) -> None:
++        self._pending_flags.add((key, flag))
++
++    def finalize_pending(self) -> None:
++        for key, flag in self._pending_flags:
++            self.set(key, flag, recursive=False)
++        self._pending_flags.clear()
++
++    def unset_all(self, key: Key) -> None:
++        cont = self._flags
++        for k in key[:-1]:
++            if k not in cont:
++                return
++            cont = cont[k]["nested"]
++        cont.pop(key[-1], None)
++
++    def set(self, key: Key, flag: int, *, recursive: bool) -> None:
++        cont = self._flags
++        key_parent, key_stem = key[:-1], key[-1]
++        for k in key_parent:
++            if k not in cont:
++                cont[k] = {"flags": set(), "recursive_flags": set(), "nested": {}}
++            cont = cont[k]["nested"]
++        if key_stem not in cont:
++            cont[key_stem] = {"flags": set(), "recursive_flags": set(), "nested": {}}
++        cont[key_stem]["recursive_flags" if recursive else "flags"].add(flag)
++
++    def is_(self, key: Key, flag: int) -> bool:
++        if not key:
++            return False
++        cont = self._flags
++        for k in key[:-1]:
++            if k not in cont:
++                return False
++            inner_cont = cont[k]
++            if flag in inner_cont["recursive_flags"]:
++                return True
++            cont = inner_cont["nested"]
++        key_stem = key[-1]
++        if key_stem in cont:
++            cont = cont[key_stem]
++            return flag in cont["flags"] or flag in cont["recursive_flags"]
++        return False
++
++
++class NestedDict:
++    def __init__(self) -> None:
++        self.dict: dict[str, Any] = {}
++
++    def get_or_create_nest(
++        self,
++        key: Key,
++        *,
++        access_lists: bool = True,
++    ) -> dict[str, Any]:
++        cont: Any = self.dict
++        for k in key:
++            if k not in cont:
++                cont[k] = {}
++            cont = cont[k]
++            if access_lists and isinstance(cont, list):
++                cont = cont[-1]
++            if not isinstance(cont, dict):
++                raise KeyError("There is no nest behind this key")
++        return cont
++
++    def append_nest_to_list(self, key: Key) -> None:
++        cont = self.get_or_create_nest(key[:-1])
++        last_key = key[-1]
++        if last_key in cont:
++            list_ = cont[last_key]
++            if not isinstance(list_, list):
++                raise KeyError("An object other than list found behind this key")
++            list_.append({})
++        else:
++            cont[last_key] = [{}]
++
++
++class Output:
++    def __init__(self) -> None:
++        self.data = NestedDict()
++        self.flags = Flags()
++
++
++def skip_chars(src: str, pos: Pos, chars) -> Pos:
++    try:
++        while src[pos] in chars:
++            pos += 1
++    except IndexError:
++        pass
++    return pos
++
++
++def skip_until(
++    src: str,
++    pos: Pos,
++    expect: str,
++    *,
++    error_on: frozenset[str],
++    error_on_eof: bool,
++) -> Pos:
++    try:
++        new_pos = src.index(expect, pos)
++    except ValueError:
++        new_pos = len(src)
++        if error_on_eof:
++            raise TOMLDecodeError(f"Expected {expect!r}") from None
++
++    if not error_on.isdisjoint(src[pos:new_pos]):
++        while src[pos] not in error_on:
++            pos += 1
++        raise TOMLDecodeError(f"Found invalid character {src[pos]!r}")
++    return new_pos
++
++
++def skip_comment(src: str, pos: Pos) -> Pos:
++    try:
++        char: str | None = src[pos]
++    except IndexError:
++        char = None
++    if char == "#":
++        return skip_until(
++            src, pos + 1, "\n", error_on=ILLEGAL_COMMENT_CHARS, error_on_eof=False
++        )
++    return pos
++
++
++def skip_comments_and_array_ws(src: str, pos: Pos) -> Pos:
++    while True:
++        pos_before_skip = pos
++        pos = skip_chars(src, pos, TOML_WS_AND_NEWLINE)
++        pos = skip_comment(src, pos)
++        if pos == pos_before_skip:
++            return pos
++
++
++def create_dict_rule(src: str, pos: Pos, out: Output) -> tuple[Pos, Key]:
++    pos += 1
++    pos = skip_chars(src, pos, TOML_WS)
++    pos, key = parse_key(src, pos)
++
++    if out.flags.is_(key, Flags.EXPLICIT_NEST) or out.flags.is_(key, Flags.FROZEN):
++        raise TOMLDecodeError(f"Cannot declare {key} twice")
++    out.flags.set(key, Flags.EXPLICIT_NEST, recursive=False)
++    try:
++        out.data.get_or_create_nest(key)
++    except KeyError:
++        raise TOMLDecodeError("Cannot overwrite a value") from None
++
++    if not src.startswith("]", pos):
++        raise TOMLDecodeError("Expected ']' at the end of a table declaration")
++    return pos + 1, key
++
++
++def create_list_rule(src: str, pos: Pos, out: Output) -> tuple[Pos, Key]:
++    pos += 2
++    pos = skip_chars(src, pos, TOML_WS)
++    pos, key = parse_key(src, pos)
++
++    if out.flags.is_(key, Flags.FROZEN):
++        raise TOMLDecodeError(f"Cannot mutate immutable namespace {key}")
++    out.flags.unset_all(key)
++    out.flags.set(key, Flags.EXPLICIT_NEST, recursive=False)
++    try:
++        out.data.append_nest_to_list(key)
++    except KeyError:
++        raise TOMLDecodeError("Cannot overwrite a value") from None
++
++    if not src.startswith("]]", pos):
++        raise TOMLDecodeError("Expected ']]' at the end of an array declaration")
++    return pos + 2, key
++
++
++def key_value_rule(
++    src: str, pos: Pos, out: Output, header: Key, parse_float: Callable[[str], Any]
++) -> Pos:
++    pos, key, value = parse_key_value_pair(src, pos, parse_float)
++    key_parent, key_stem = key[:-1], key[-1]
++    abs_key_parent = header + key_parent
++
++    relative_path_cont_keys = (header + key[:i] for i in range(1, len(key)))
++    for cont_key in relative_path_cont_keys:
++        if out.flags.is_(cont_key, Flags.EXPLICIT_NEST):
++            raise TOMLDecodeError(f"Cannot redefine namespace {cont_key}")
++        out.flags.add_pending(cont_key, Flags.EXPLICIT_NEST)
++
++    if out.flags.is_(abs_key_parent, Flags.FROZEN):
++        raise TOMLDecodeError(f"Cannot mutate immutable namespace {abs_key_parent}")
++
++    try:
++        nest = out.data.get_or_create_nest(abs_key_parent)
++    except KeyError:
++        raise TOMLDecodeError("Cannot overwrite a value") from None
++    if key_stem in nest:
++        raise TOMLDecodeError("Cannot overwrite a value")
++    if isinstance(value, (dict, list)):
++        out.flags.set(header + key, Flags.FROZEN, recursive=True)
++    nest[key_stem] = value
++    return pos
++
++
++def parse_key_value_pair(
++    src: str, pos: Pos, parse_float: Callable[[str], Any]
++) -> tuple[Pos, Key, Any]:
++    pos, key = parse_key(src, pos)
++    try:
++        char: str | None = src[pos]
++    except IndexError:
++        char = None
++    if char != "=":
++        raise TOMLDecodeError("Expected '=' after a key in a key/value pair")
++    pos += 1
++    pos = skip_chars(src, pos, TOML_WS)
++    pos, value = parse_value(src, pos, parse_float)
++    return pos, key, value
++
++
++def parse_key(src: str, pos: Pos) -> tuple[Pos, Key]:
++    pos, key_part = parse_key_part(src, pos)
++    key: Key = (key_part,)
++    pos = skip_chars(src, pos, TOML_WS)
++    while True:
++        try:
++            char: str | None = src[pos]
++        except IndexError:
++            char = None
++        if char != ".":
++            return pos, key
++        pos += 1
++        pos = skip_chars(src, pos, TOML_WS)
++        pos, key_part = parse_key_part(src, pos)
++        key += (key_part,)
++        pos = skip_chars(src, pos, TOML_WS)
++
++
++def parse_key_part(src: str, pos: Pos) -> tuple[Pos, str]:
++    try:
++        char: str | None = src[pos]
++    except IndexError:
++        char = None
++    if char in BARE_KEY_CHARS:
++        start_pos = pos
++        pos = skip_chars(src, pos, BARE_KEY_CHARS)
++        return pos, src[start_pos:pos]
++    if char == "'":
++        return parse_literal_str(src, pos)
++    if char == '"':
++        return parse_one_line_basic_str(src, pos)
++    raise TOMLDecodeError("Invalid initial character for a key part")
++
++
++def parse_one_line_basic_str(src: str, pos: Pos) -> tuple[Pos, str]:
++    pos += 1
++    return parse_basic_str(src, pos, multiline=False)
++
++
++def parse_array(
++    src: str, pos: Pos, parse_float: Callable[[str], Any]
++) -> tuple[Pos, list[Any]]:
++    pos += 1
++    array: list[Any] = []
++
++    pos = skip_comments_and_array_ws(src, pos)
++    if src.startswith("]", pos):
++        return pos + 1, array
++    while True:
++        pos, val = parse_value(src, pos, parse_float)
++        array.append(val)
++        pos = skip_comments_and_array_ws(src, pos)
++
++        c = src[pos : pos + 1]
++        if c == "]":
++            return pos + 1, array
++        if c != ",":
++            raise TOMLDecodeError("Unclosed array")
++        pos += 1
++
++        pos = skip_comments_and_array_ws(src, pos)
++        if src.startswith("]", pos):
++            return pos + 1, array
++
++
++def parse_inline_table(
++    src: str, pos: Pos, parse_float: Callable[[str], Any]
++) -> tuple[Pos, dict[str, Any]]:
++    pos += 1
++    nested_dict = NestedDict()
++    flags = Flags()
++
++    pos = skip_chars(src, pos, TOML_WS)
++    if src.startswith("}", pos):
++        return pos + 1, nested_dict.dict
++    while True:
++        pos, key, value = parse_key_value_pair(src, pos, parse_float)
++        key_parent, key_stem = key[:-1], key[-1]
++        if flags.is_(key, Flags.FROZEN):
++            raise TOMLDecodeError(f"Cannot mutate immutable namespace {key}")
++        try:
++            nest = nested_dict.get_or_create_nest(key_parent, access_lists=False)
++        except KeyError:
++            raise TOMLDecodeError("Cannot overwrite a value") from None
++        if key_stem in nest:
++            raise TOMLDecodeError(f"Duplicate inline table key {key_stem!r}")
++        nest[key_stem] = value
++        pos = skip_chars(src, pos, TOML_WS)
++        c = src[pos : pos + 1]
++        if c == "}":
++            return pos + 1, nested_dict.dict
++        if c != ",":
++            raise TOMLDecodeError("Unclosed inline table")
++        if isinstance(value, (dict, list)):
++            flags.set(key, Flags.FROZEN, recursive=True)
++        pos += 1
++        pos = skip_chars(src, pos, TOML_WS)
++
++
++def parse_basic_str_escape(
++    src: str, pos: Pos, *, multiline: bool = False
++) -> tuple[Pos, str]:
++    escape_id = src[pos : pos + 2]
++    pos += 2
++    if multiline and escape_id in {"\\ ", "\\\t", "\\\n"}:
++        if escape_id != "\\\n":
++            pos = skip_chars(src, pos, TOML_WS)
++            try:
++                char = src[pos]
++            except IndexError:
++                return pos, ""
++            if char != "\n":
++                raise TOMLDecodeError("Unescaped '\\' in a string")
++            pos += 1
++        pos = skip_chars(src, pos, TOML_WS_AND_NEWLINE)
++        return pos, ""
++    if escape_id == "\\u":
++        return parse_hex_char(src, pos, 4)
++    if escape_id == "\\U":
++        return parse_hex_char(src, pos, 8)
++    try:
++        return pos, BASIC_STR_ESCAPE_REPLACEMENTS[escape_id]
++    except KeyError:
++        raise TOMLDecodeError("Unescaped '\\' in a string") from None
++
++
++def parse_basic_str_escape_multiline(src: str, pos: Pos) -> tuple[Pos, str]:
++    return parse_basic_str_escape(src, pos, multiline=True)
++
++
++def parse_hex_char(src: str, pos: Pos, hex_len: int) -> tuple[Pos, str]:
++    hex_str = src[pos : pos + hex_len]
++    if len(hex_str) != hex_len or not HEXDIGIT_CHARS.issuperset(hex_str):
++        raise TOMLDecodeError("Invalid hex value")
++    pos += hex_len
++    hex_int = int(hex_str, 16)
++    if not is_unicode_scalar_value(hex_int):
++        raise TOMLDecodeError("Escaped character is not a Unicode scalar value")
++    return pos, chr(hex_int)
++
++
++def parse_literal_str(src: str, pos: Pos) -> tuple[Pos, str]:
++    pos += 1
++    start_pos = pos
++    pos = skip_until(
++        src, pos, "'", error_on=ILLEGAL_LITERAL_STR_CHARS, error_on_eof=True
++    )
++    return pos + 1, src[start_pos:pos]
++
++
++def parse_multiline_str(src: str, pos: Pos, *, literal: bool) -> tuple[Pos, str]:
++    pos += 3
++    if src.startswith("\n", pos):
++        pos += 1
++
++    if literal:
++        delim = "'"
++        end_pos = skip_until(
++            src,
++            pos,
++            "'''",
++            error_on=ILLEGAL_MULTILINE_LITERAL_STR_CHARS,
++            error_on_eof=True,
++        )
++        result = src[pos:end_pos]
++        pos = end_pos + 3
++    else:
++        delim = '"'
++        pos, result = parse_basic_str(src, pos, multiline=True)
++
++    if not src.startswith(delim, pos):
++        return pos, result
++    pos += 1
++    if not src.startswith(delim, pos):
++        return pos, result + delim
++    pos += 1
++    return pos, result + (delim * 2)
++
++
++def parse_basic_str(src: str, pos: Pos, *, multiline: bool) -> tuple[Pos, str]:
++    if multiline:
++        error_on = ILLEGAL_MULTILINE_BASIC_STR_CHARS
++        parse_escapes = parse_basic_str_escape_multiline
++    else:
++        error_on = ILLEGAL_BASIC_STR_CHARS
++        parse_escapes = parse_basic_str_escape
++    result = ""
++    start_pos = pos
++    while True:
++        try:
++            char = src[pos]
++        except IndexError:
++            raise TOMLDecodeError("Unterminated string") from None
++        if char == '"':
++            if not multiline:
++                return pos + 1, result + src[start_pos:pos]
++            if src.startswith('"""', pos):
++                return pos + 3, result + src[start_pos:pos]
++            pos += 1
++            continue
++        if char == "\\":
++            result += src[start_pos:pos]
++            pos, parsed_escape = parse_escapes(src, pos)
++            result += parsed_escape
++            start_pos = pos
++            continue
++        if char in error_on:
++            raise TOMLDecodeError(f"Illegal character {char!r}")
++        pos += 1
++
++
++def parse_value(src: str, pos: Pos, parse_float: Callable[[str], Any]) -> tuple[Pos, Any]:
++    try:
++        char: str | None = src[pos]
++    except IndexError:
++        char = None
++
++    if char == '"':
++        if src.startswith('"""', pos):
++            return parse_multiline_str(src, pos, literal=False)
++        return parse_one_line_basic_str(src, pos)
++
++    if char == "'":
++        if src.startswith("'''", pos):
++            return parse_multiline_str(src, pos, literal=True)
++        return parse_literal_str(src, pos)
++
++    if char == "t":
++        if src.startswith("true", pos):
++            return pos + 4, True
++    if char == "f":
++        if src.startswith("false", pos):
++            return pos + 5, False
++
++    if char == "[":
++        return parse_array(src, pos, parse_float)
++
++    if char == "{":
++        return parse_inline_table(src, pos, parse_float)
++
++    datetime_match = RE_DATETIME.match(src, pos)
++    if datetime_match:
++        try:
++            datetime_obj = match_to_datetime(datetime_match)
++        except ValueError as e:
++            raise TOMLDecodeError("Invalid date or datetime") from e
++        return datetime_match.end(), datetime_obj
++    localtime_match = RE_LOCALTIME.match(src, pos)
++    if localtime_match:
++        return localtime_match.end(), match_to_localtime(localtime_match)
++
++    number_match = RE_NUMBER.match(src, pos)
++    if number_match:
++        return number_match.end(), match_to_number(number_match, parse_float)
++
++    first_three = src[pos : pos + 3]
++    if first_three in {"inf", "nan"}:
++        return pos + 3, parse_float(first_three)
++    first_four = src[pos : pos + 4]
++    if first_four in {"-inf", "+inf", "-nan", "+nan"}:
++        return pos + 4, parse_float(first_four)
++
++    raise TOMLDecodeError("Invalid value")
++
++
++def is_unicode_scalar_value(codepoint: int) -> bool:
++    return (0 <= codepoint <= 55295) or (57344 <= codepoint <= 1114111)
++
++
++def make_safe_parse_float(parse_float: Callable[[str], Any]) -> Callable[[str], Any]:
++    if parse_float is float:
++        return float
++
++    def safe_parse_float(float_str: str) -> Any:
++        float_value = parse_float(float_str)
++        if isinstance(float_value, (dict, list)):
++            raise ValueError("parse_float must not return dicts or lists")
++        return float_value
++
++    return safe_parse_float
++
++
++def load(fp, *, parse_float=float) -> dict:
++    """Parse TOML read from a binary file object (UTF-8)."""
++    b = fp.read()
++    try:
++        s = b.decode("utf-8")
++    except AttributeError:
++        raise TypeError(
++            "File must be opened in binary mode, e.g. use `open('foo.toml', 'rb')`"
++        ) from None
++    except UnicodeDecodeError as e:
++        raise TOMLDecodeError(f"Invalid UTF-8: {e}") from e
++    return loads(s, parse_float=parse_float)
++
++
++def loads(s: str, *, parse_float=float) -> dict:
++    """Parse TOML text `s` into a dict."""
++    if not isinstance(s, str):
++        raise TypeError(f"Expected str object, not '{type(s).__name__}'")
++
++    src = s.replace("\r\n", "\n")
++    pos = 0
++    out = Output()
++    header: Key = ()
++    safe_parse_float = make_safe_parse_float(parse_float)
++
++    while True:
++        pos = skip_chars(src, pos, TOML_WS)
++        try:
++            char = src[pos]
++        except IndexError:
++            break
++        if char == "\n":
++            pos += 1
++            continue
++        if char in KEY_INITIAL_CHARS:
++            pos = key_value_rule(src, pos, out, header, safe_parse_float)
++            pos = skip_chars(src, pos, TOML_WS)
++        elif char == "[":
++            try:
++                second_char: str | None = src[pos + 1]
++            except IndexError:
++                second_char = None
++            out.flags.finalize_pending()
++            if second_char == "[":
++                pos, header = create_list_rule(src, pos, out)
++            else:
++                pos, header = create_dict_rule(src, pos, out)
++            pos = skip_chars(src, pos, TOML_WS)
++        elif char != "#":
++            raise TOMLDecodeError("Invalid statement")
+ 
+-def loads(s, *, parse_float=float):
+-    """Parse TOML text `s` into a dict. See TASK.md."""
+-    raise NotImplementedError
++        pos = skip_comment(src, pos)
+ 
++        try:
++            char = src[pos]
++        except IndexError:
++            break
++        if char != "\n":
++            raise TOMLDecodeError(
++                "Expected newline or end of document after a statement"
++            )
++        pos += 1
+ 
+-def load(fp, *, parse_float=float):
+-    """Parse TOML read from a binary file object (UTF-8). See TASK.md."""
+-    raise NotImplementedError
++    return out.data.dict
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/writer.py /home/agent/lab-work/p3/runs/full_t5_toml_B2_1_1116-151803/repo/tinytoml/writer.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/writer.py	2026-11-16 14:48:52.993889600 +0800
++++ /home/agent/lab-work/p3/runs/full_t5_toml_B2_1_1116-151803/repo/tinytoml/writer.py	2026-11-16 15:19:18.689216000 +0800
+@@ -1,5 +1,244 @@
+-"""TOML writer: dumps(). See TASK.md."""
++import math
++import re
++from datetime import date, datetime, time, timezone
++
++from .errors import TOMLDecodeError
+ 
+ 
+ def dumps(obj, *, multiline_strings=False):
+-    raise NotImplementedError
++    if not isinstance(obj, dict):
++        raise TypeError(f"dumps expects dict, got {type(obj).__name__}")
++    _validate_types(obj)
++    if not obj:
++        return ""
++    lines = []
++    _dump_table_contents(obj, lines, multiline_strings)
++    res = "\n".join(lines)
++    if res and not res.endswith("\n"):
++        res += "\n"
++    return res
++
++
++def _validate_types(val):
++    if isinstance(val, dict):
++        for k, v in val.items():
++            if not isinstance(k, str):
++                raise TypeError(f"Dictionary keys must be str, got {type(k).__name__}")
++            _check_surrogates(k)
++            _validate_types(v)
++    elif isinstance(val, list):
++        for item in val:
++            _validate_types(item)
++    elif isinstance(val, str):
++        _check_surrogates(val)
++    elif isinstance(val, bool):
++        pass
++    elif isinstance(val, (int, float, date, time, datetime)):
++        pass
++    else:
++        raise TypeError(f"Type {type(val).__name__} is not serializable to TOML")
++
++
++def _check_surrogates(s: str):
++    try:
++        s.encode("utf-8")
++    except UnicodeEncodeError as e:
++        raise ValueError("Surrogates are not allowed") from e
++
++
++_BARE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
++
++
++def _format_key(key: str) -> str:
++    if _BARE_KEY_RE.match(key):
++        return key
++    return _format_basic_string(key)
++
++
++def _format_basic_string(s: str) -> str:
++    out = ['"']
++    for char in s:
++        cp = ord(char)
++        if char == '"':
++            out.append(r'\"')
++        elif char == '\\':
++            out.append(r'\\')
++        elif char == '\b':
++            out.append(r'\b')
++        elif char == '\t':
++            out.append(r'\t')
++        elif char == '\n':
++            out.append(r'\n')
++        elif char == '\f':
++            out.append(r'\f')
++        elif char == '\r':
++            out.append(r'\r')
++        elif cp < 32 or cp == 127:
++            out.append(f"\\u{cp:04x}")
++        else:
++            out.append(char)
++    out.append('"')
++    return "".join(out)
++
++
++def _format_multiline_basic_string(s: str) -> str:
++    # Use triple-quoted string
++    # Escapes needed for backslash, control characters except \t and \n.
++    # Also handle quotes carefully: three consecutive quotes must not terminate early.
++    out = ['"""\n' if s.startswith('\n') or '\n' in s else '"""']
++    # If the string starts with newline, TOML multiline strings trim the first immediate newline.
++    # To preserve an initial newline, TOML requires an extra newline.
++    # But simpler: if multiline_strings is True and has newlines, format properly.
++    # Let's inspect TOML multiline string spec:
++    # "A newline immediately following the opening delimiter will be trimmed."
++    # So if s begins with \n, writing """\n... will trim that newline! So write """\n\n...
++    body = []
++    if s.startswith("\n"):
++        body.append("\n")
++
++    consecutive_quotes = 0
++    for char in s:
++        cp = ord(char)
++        if char == '"':
++            consecutive_quotes += 1
++            if consecutive_quotes == 3:
++                # Escape the third quote to avoid closing delimiter
++                body.append(r'\"')
++                consecutive_quotes = 0
++            else:
++                body.append('"')
++        else:
++            consecutive_quotes = 0
++            if char == '\\':
++                body.append(r'\\')
++            elif char == '\b':
++                body.append(r'\b')
++            elif char == '\t':
++                body.append('\t')
++            elif char == '\n':
++                body.append('\n')
++            elif char == '\f':
++                body.append(r'\f')
++            elif char == '\r':
++                body.append(r'\r')
++            elif cp < 32 or cp == 127:
++                body.append(f"\\u{cp:04x}")
++            else:
++                body.append(char)
++
++    # If body ends with a quote, e.g. " or "", closing """ might form 4 or 5 quotes, or if it ends with "
++    # TOML allows up to two quotes before closing delimiter: e.g. """foo""""" is valid (foo"").
++    # But if consecutive_quotes > 0 at the end, escaping the last quote is safe:
++    if consecutive_quotes > 0:
++        # replace the last quote with \"
++        body[-1] = r'\"'
++
++    return '"""' + "".join(body) + '"""'
++
++
++def _format_float(val: float) -> str:
++    if math.isnan(val):
++        return "-nan" if math.copysign(1.0, val) < 0 else "nan"
++    if math.isinf(val):
++        return "-inf" if val < 0 else "inf"
++    # Check for negative zero
++    if val == 0.0:
++        return "-0.0" if math.copysign(1.0, val) < 0 else "0.0"
++    # Python repr(float) produces shortest representation that round-trips
++    s = repr(val)
++    # Ensure float has '.' or 'e'
++    if "." not in s and "e" not in s and "E" not in s:
++        s += ".0"
++    return s
++
++
++def _format_inline_value(val, multiline_strings: bool) -> str:
++    if isinstance(val, bool):
++        return "true" if val else "false"
++    elif isinstance(val, int):
++        return str(val)
++    elif isinstance(val, float):
++        return _format_float(val)
++    elif isinstance(val, str):
++        if multiline_strings and "\n" in val:
++            return _format_multiline_basic_string(val)
++        return _format_basic_string(val)
++    elif isinstance(val, datetime):
++        # Format datetime
++        # Naive or aware
++        s = val.isoformat()
++        # In python isoformat() for UTC might be +00:00
++        # If tzinfo is UTC or timezone.utc, +00:00 or Z is fine for TOML
++        return s
++    elif isinstance(val, date):
++        return val.isoformat()
++    elif isinstance(val, time):
++        return val.isoformat()
++    elif isinstance(val, list):
++        items = [_format_inline_value(x, multiline_strings) for x in val]
++        return "[" + ", ".join(items) + "]"
++    elif isinstance(val, dict):
++        items = [f"{_format_key(k)} = {_format_inline_value(v, multiline_strings)}" for k, v in val.items()]
++        return "{" + ", ".join(items) + "}"
++    else:
++        raise TypeError(f"Unsupported type: {type(val)}")
++
++
++def _is_table(val) -> bool:
++    return isinstance(val, dict)
++
++
++def _is_array_of_tables(val) -> bool:
++    return isinstance(val, list) and len(val) > 0 and all(isinstance(x, dict) for x in val)
++
++
++def _dump_table_contents(d: dict, lines: list[str], multiline_strings: bool):
++    # We can separate keys into:
++    # 1. Scalar/inline values and non-table arrays
++    # 2. Sub-tables
++    # 3. Array of tables
++    # But wait! If we emit everything as [table] or inline tables, what's easiest and cleanly roundtrippable?
++    # Actually, standard TOML formatting:
++    # First emit all key = value pairs that are NOT sub-tables or array-of-tables (or we can emit empty list / inline dict / etc)
++    # Wait, can empty dict be emitted as inline table in the parent? Yes: k = {}
++    # Can array of non-tables (or empty array) be emitted as k = []? Yes!
++    # What about nested dicts? Can we emit them as [header]?
++    # Or can everything just be emitted with [header] and [[header]]?
++    # Let's write a recursive table dumper.
++    _dump_section([], d, lines, multiline_strings)
++
++
++def _dump_section(prefix: list[str], d: dict, lines: list[str], multiline_strings: bool):
++    scalars = []
++    tables = []
++    array_tables = []
++
++    for k, v in d.items():
++        if isinstance(v, dict):
++            tables.append((k, v))
++        elif _is_array_of_tables(v):
++            array_tables.append((k, v))
++        else:
++            scalars.append((k, v))
++
++    for k, v in scalars:
++        key_str = _format_key(k)
++        val_str = _format_inline_value(v, multiline_strings)
++        lines.append(f"{key_str} = {val_str}")
++
++    for k, v in tables:
++        section_key = prefix + [k]
++        header = ".".join(_format_key(p) for p in section_key)
++        if lines and lines[-1] != "":
++            lines.append("")
++        lines.append(f"[{header}]")
++        _dump_section(section_key, v, lines, multiline_strings)
++
++    for k, v in array_tables:
++        section_key = prefix + [k]
++        header = ".".join(_format_key(p) for p in section_key)
++        for item in v:
++            if lines and lines[-1] != "":
++                lines.append("")
++            lines.append(f"[[{header}]]")
++            _dump_section(section_key, item, lines, multiline_strings)

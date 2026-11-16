@@ -1,0 +1,674 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/parser.py /home/agent/lab-work/p3/runs/full_t5_toml_B1_3_1116-160538/repo/tinytoml/parser.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/parser.py	2026-11-16 13:39:58.999748100 +0800
++++ /home/agent/lab-work/p3/runs/full_t5_toml_B1_3_1116-160538/repo/tinytoml/parser.py	2026-11-16 16:10:25.113216000 +0800
+@@ -1,12 +1,550 @@
+-"""TOML parser: loads() and load(). Add modules (lexer, values, ...) as you see fit."""
++"""TOML 1.0 parser: loads() and load()."""
++import datetime as _dt
++import re
++
+ from .errors import TOMLDecodeError
+ 
++# Table kinds (tracked per container in _Parser.kinds):
++#   "header"   - defined by a [table] header; cannot be defined again, and
++#                dotted keys cannot extend it
++#   "implicit" - created as a super-table of a [header]; may later be defined
++#                by its own header or extended by dotted keys
++#   "dotted"   - created by a dotted key; may be extended by dotted keys and
++#                traversed by headers, but cannot be defined by a header
++#   "inline"   - inline table; closed to any extension
++#   "aot"      - array of tables (list created by [[header]])
++#   "static"   - static array (list created by a value); closed
++_EXTENDABLE_BY_DOTTED = ("dotted", "implicit")
++
++_BARE_KEY_RE = re.compile(r"[A-Za-z0-9_-]+")
++_HEX4_RE = re.compile(r"[0-9A-Fa-f]{4}")
++_HEX8_RE = re.compile(r"[0-9A-Fa-f]{8}")
++_ILLEGAL_LINE_RE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")  # no tab, no newline
++_ILLEGAL_ML_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # no tab, no newline
++
++_DATETIME_RE = re.compile(
++    r"([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
++    r"(?:[Tt ]([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])(?:\.([0-9]+))?"
++    r"(?:([Zz])|([+-])([01][0-9]|2[0-3]):([0-5][0-9]))?)?"
++)
++_TIME_RE = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])(?:\.([0-9]+))?")
++_SPECIAL_FLOAT_RE = re.compile(r"[+-]?(?:inf|nan)")
++_PREFIXED_INT_RE = re.compile(
++    r"0(?:x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*"
++    r"|o[0-7](?:_?[0-7])*"
++    r"|b[01](?:_?[01])*)"
++)
++_DEC_RE = re.compile(
++    r"[+-]?(?:0|[1-9](?:_?[0-9])*)"
++    r"((?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?)"
++)
++
++_SIMPLE_ESCAPES = {
++    "b": "\b",
++    "t": "\t",
++    "n": "\n",
++    "f": "\f",
++    "r": "\r",
++    '"': '"',
++    "\\": "\\",
++}
++
++_DEC_CHUNK = 1000
++
++
++def _dec_to_int(digits):
++    """Convert a string of decimal digits to int without hitting the int-str limit."""
++    value = 0
++    for i in range(0, len(digits), 2000):
++        chunk = digits[i:i + 2000]
++        value = value * 10 ** len(chunk) + int(chunk)
++    return value
++
++
++class _Parser:
++    def __init__(self, src, parse_float):
++        self.s = src
++        self.n = len(src)
++        self.pos = 0
++        self.parse_float = parse_float
++        self.kinds = {}
++        self.root = {}
++        self.cur = self.root
++
++    # ----- errors and low-level helpers -------------------------------------
++
++    def _err(self, msg, pos=None):
++        if pos is None:
++            pos = self.pos
++        line = self.s.count("\n", 0, pos) + 1
++        col = pos - (self.s.rfind("\n", 0, pos) + 1) + 1
++        return TOMLDecodeError(f"{msg} (line {line}, column {col})")
++
++    def _peek(self, offset=0):
++        i = self.pos + offset
++        return self.s[i] if i < self.n else ""
++
++    def _kind(self, obj):
++        return self.kinds.get(id(obj))
++
++    def _set_kind(self, obj, kind):
++        self.kinds[id(obj)] = kind
++
++    def _skip_ws(self):
++        s, i, n = self.s, self.pos, self.n
++        while i < n and (s[i] == " " or s[i] == "\t"):
++            i += 1
++        self.pos = i
++
++    def _skip_comment(self):
++        # Assumes the current character is '#'. Stops before the newline.
++        s, n = self.s, self.n
++        i = self.pos + 1
++        while i < n and s[i] != "\n":
++            c = s[i]
++            if (c < " " and c != "\t") or c == "\x7f":
++                raise self._err("invalid control character in comment", i)
++            i += 1
++        self.pos = i
++
++    def _skip_ws_nl(self):
++        # Whitespace, newlines and comments (allowed inside arrays).
++        while True:
++            self._skip_ws()
++            c = self._peek()
++            if c == "#":
++                self._skip_comment()
++            elif c == "\n":
++                self.pos += 1
++            else:
++                return
++
++    def _expect_eol(self):
++        self._skip_ws()
++        if self._peek() == "#":
++            self._skip_comment()
++        c = self._peek()
++        if c == "":
++            return
++        if c == "\n":
++            self.pos += 1
++            return
++        raise self._err("expected newline or end of document after a statement")
++
++    def _check_delimiter(self, end):
++        if end < self.n and self.s[end] not in " \t\n,]}#":
++            raise self._err("unexpected character after value", end)
++        self.pos = end
++
++    # ----- document ----------------------------------------------------------
++
++    def parse(self):
++        s = self.s
++        while True:
++            self._skip_ws()
++            if self.pos >= self.n:
++                break
++            c = s[self.pos]
++            if c == "\n":
++                self.pos += 1
++            elif c == "#":
++                self._skip_comment()
++            elif c == "[":
++                self._table_header()
++            else:
++                self._keyval_into(self.cur)
++                self._expect_eol()
++        return self.root
++
++    # ----- keys --------------------------------------------------------------
++
++    def _parse_key(self):
++        keys = [self._simple_key()]
++        while True:
++            self._skip_ws()
++            if self._peek() != ".":
++                return keys
++            self.pos += 1
++            self._skip_ws()
++            keys.append(self._simple_key())
++
++    def _simple_key(self):
++        c = self._peek()
++        if c == '"':
++            return self._basic_str()
++        if c == "'":
++            return self._literal_str()
++        m = _BARE_KEY_RE.match(self.s, self.pos)
++        if not m:
++            raise self._err("expected a key")
++        self.pos = m.end()
++        return m.group()
++
++    def _keyval_into(self, table):
++        keys = self._parse_key()
++        self._skip_ws()
++        if self._peek() != "=":
++            raise self._err("expected '=' after key")
++        self.pos += 1
++        self._skip_ws()
++        value = self._parse_value()
++        self._assign(table, keys, value)
++
++    def _assign(self, table, keys, value):
++        t = table
++        for k in keys[:-1]:
++            if k not in t:
++                sub = {}
++                self._set_kind(sub, "dotted")
++                t[k] = sub
++                t = sub
++            else:
++                sub = t[k]
++                if not isinstance(sub, dict) or self._kind(sub) not in _EXTENDABLE_BY_DOTTED:
++                    raise self._err(f"cannot use dotted key through {k!r}: already defined")
++                # A dotted key pins its intermediate tables: they can no longer be
++                # defined by a [table] header later on.
++                self._set_kind(sub, "dotted")
++                t = sub
++        last = keys[-1]
++        if last in t:
++            raise self._err(f"duplicate key {last!r}")
++        t[last] = value
++
++    # ----- table headers -----------------------------------------------------
++
++    def _table_header(self):
++        is_aot = self.s.startswith("[[", self.pos)
++        self.pos += 2 if is_aot else 1
++        self._skip_ws()
++        keys = self._parse_key()
++        self._skip_ws()
++        if is_aot:
++            if not self.s.startswith("]]", self.pos):
++                raise self._err("expected ']]' to close array of tables")
++            self.pos += 2
++            self.cur = self._define_aot(keys)
++        else:
++            if self._peek() != "]":
++                raise self._err("expected ']' to close table header")
++            self.pos += 1
++            self.cur = self._define_table(keys)
++        self._expect_eol()
++
++    def _walk_header(self, t, k):
++        """Descend into (creating if needed) the super-table `k` of `t` for a header."""
++        if k not in t:
++            sub = {}
++            self._set_kind(sub, "implicit")
++            t[k] = sub
++            return sub
++        sub = t[k]
++        kind = self._kind(sub)
++        if isinstance(sub, list):
++            if kind == "aot":
++                return sub[-1]
++            raise self._err(f"cannot extend static array {k!r} with a table header")
++        if isinstance(sub, dict):
++            if kind == "inline":
++                raise self._err(f"cannot extend inline table {k!r}")
++            return sub
++        raise self._err(f"cannot use {k!r} as a table: it is a value")
++
++    def _define_table(self, keys):
++        t = self.root
++        for k in keys[:-1]:
++            t = self._walk_header(t, k)
++        last = keys[-1]
++        if last in t:
++            sub = t[last]
++            if isinstance(sub, dict) and self._kind(sub) == "implicit":
++                self._set_kind(sub, "header")
++                return sub
++            raise self._err(f"table {last!r} defined more than once")
++        sub = {}
++        self._set_kind(sub, "header")
++        t[last] = sub
++        return sub
++
++    def _define_aot(self, keys):
++        t = self.root
++        for k in keys[:-1]:
++            t = self._walk_header(t, k)
++        last = keys[-1]
++        if last not in t:
++            arr = []
++            self._set_kind(arr, "aot")
++            t[last] = arr
++        else:
++            arr = t[last]
++            if not (isinstance(arr, list) and self._kind(arr) == "aot"):
++                raise self._err(f"{last!r} is not an array of tables")
++        sub = {}
++        self._set_kind(sub, "header")
++        arr.append(sub)
++        return sub
++
++    # ----- values ------------------------------------------------------------
++
++    def _parse_value(self):
++        s, p = self.s, self.pos
++        c = self._peek()
++        if c == '"':
++            if s.startswith('"""', p):
++                return self._ml_basic_str()
++            return self._basic_str()
++        if c == "'":
++            if s.startswith("'''", p):
++                return self._ml_literal_str()
++            return self._literal_str()
++        if c == "[":
++            return self._array()
++        if c == "{":
++            return self._inline_table()
++        if s.startswith("true", p):
++            self._check_delimiter(p + 4)
++            return True
++        if s.startswith("false", p):
++            self._check_delimiter(p + 5)
++            return False
++        return self._number_or_date()
++
++    def _number_or_date(self):
++        s, p = self.s, self.pos
++        m = _DATETIME_RE.match(s, p)
++        if m:
++            value = self._make_datetime(m)
++            self._check_delimiter(m.end())
++            return value
++        m = _TIME_RE.match(s, p)
++        if m:
++            value = self._make_time(m)
++            self._check_delimiter(m.end())
++            return value
++        m = _SPECIAL_FLOAT_RE.match(s, p)
++        if m:
++            value = self.parse_float(m.group())
++            self._check_delimiter(m.end())
++            return value
++        m = _PREFIXED_INT_RE.match(s, p)
++        if m:
++            value = int(m.group().replace("_", ""), 0)
++            self._check_delimiter(m.end())
++            return value
++        m = _DEC_RE.match(s, p)
++        if m:
++            text = m.group()
++            if m.group(1):
++                value = self.parse_float(text)
++            else:
++                sign = -1 if text[0] == "-" else 1
++                digits = text.lstrip("+-").replace("_", "")
++                value = sign * _dec_to_int(digits)
++            self._check_delimiter(m.end())
++            return value
++        raise self._err("invalid value")
++
++    def _make_datetime(self, m):
++        y, mo, d, hh, mi, ss, frac, z, sign, oh, om = m.groups()
++        try:
++            date = _dt.date(int(y), int(mo), int(d))
++            if hh is None:
++                return date
++            micro = int((frac or "")[:6].ljust(6, "0"))
++            tz = None
++            if z:
++                tz = _dt.timezone.utc
++            elif sign:
++                delta = _dt.timedelta(hours=int(oh), minutes=int(om))
++                tz = _dt.timezone(delta if sign == "+" else -delta)
++            return _dt.datetime(date.year, date.month, date.day,
++                                int(hh), int(mi), int(ss), micro, tzinfo=tz)
++        except ValueError:
++            raise self._err("invalid date or time", m.start()) from None
++
++    def _make_time(self, m):
++        hh, mi, ss, frac = m.groups()
++        micro = int((frac or "")[:6].ljust(6, "0"))
++        return _dt.time(int(hh), int(mi), int(ss), micro)
++
++    def _escape(self, i):
++        """Decode the escape sequence starting at s[i] == '\\'. Returns (text, next_index)."""
++        s = self.s
++        c = s[i + 1] if i + 1 < self.n else ""
++        simple = _SIMPLE_ESCAPES.get(c)
++        if simple is not None:
++            return simple, i + 2
++        if c == "u" or c == "U":
++            width = 4 if c == "u" else 8
++            digits = s[i + 2:i + 2 + width]
++            pattern = _HEX4_RE if width == 4 else _HEX8_RE
++            if not pattern.fullmatch(digits):
++                raise self._err("invalid unicode escape", i)
++            cp = int(digits, 16)
++            if (0xD800 <= cp <= 0xDFFF) or cp > 0x10FFFF:
++                raise self._err("unicode escape is not a scalar value", i)
++            return chr(cp), i + 2 + width
++        raise self._err("invalid escape sequence", i)
++
++    def _basic_str(self):
++        s, n = self.s, self.n
++        i = self.pos + 1
++        parts = []
++        start = i
++        while True:
++            if i >= n:
++                raise self._err("unterminated string")
++            c = s[i]
++            if c == '"':
++                break
++            if c == "\\":
++                parts.append(s[start:i])
++                text, i = self._escape(i)
++                parts.append(text)
++                start = i
++                continue
++            if (c < " " and c != "\t") or c == "\x7f":
++                raise self._err("control character in string", i)
++            i += 1
++        parts.append(s[start:i])
++        self.pos = i + 1
++        return "".join(parts)
++
++    def _literal_str(self):
++        i = self.pos + 1
++        j = self.s.find("'", i)
++        if j < 0:
++            raise self._err("unterminated string")
++        text = self.s[i:j]
++        bad = _ILLEGAL_LINE_RE.search(text)
++        if bad:
++            raise self._err("control character in string", i + bad.start())
++        self.pos = j + 1
++        return text
++
++    def _ml_basic_str(self):
++        s, n = self.s, self.n
++        i = self.pos + 3
++        if s.startswith("\n", i):
++            i += 1
++        parts = []
++        start = i
++        while True:
++            if i >= n:
++                raise self._err("unterminated multi-line string")
++            c = s[i]
++            if c == '"':
++                j = i
++                while j < n and s[j] == '"':
++                    j += 1
++                run = j - i
++                if run >= 3:
++                    if run > 5:
++                        raise self._err("too many quotation marks in multi-line string", i)
++                    parts.append(s[start:i])
++                    parts.append('"' * (run - 3))
++                    self.pos = j
++                    return "".join(parts)
++                i = j
++                continue
++            if c == "\\":
++                j = i + 1
++                while j < n and (s[j] == " " or s[j] == "\t"):
++                    j += 1
++                if j < n and s[j] == "\n":
++                    # Line-ending backslash: trim whitespace and newlines up to the next token.
++                    parts.append(s[start:i])
++                    i = j
++                    while i < n and s[i] in " \t\n":
++                        i += 1
++                    start = i
++                    continue
++                parts.append(s[start:i])
++                text, i = self._escape(i)
++                parts.append(text)
++                start = i
++                continue
++            if (c < " " and c not in "\t\n") or c == "\x7f":
++                raise self._err("control character in multi-line string", i)
++            i += 1
++
++    def _ml_literal_str(self):
++        s, n = self.s, self.n
++        i = self.pos + 3
++        if s.startswith("\n", i):
++            i += 1
++        j = s.find("'''", i)
++        if j < 0:
++            raise self._err("unterminated multi-line string")
++        run = 3
++        while j + run < n and s[j + run] == "'":
++            run += 1
++        if run > 5:
++            raise self._err("too many quotation marks in multi-line string", j)
++        text = s[i:j]
++        bad = _ILLEGAL_ML_RE.search(text)
++        if bad:
++            raise self._err("control character in multi-line string", i + bad.start())
++        self.pos = j + run
++        return text + "'" * (run - 3)
++
++    def _array(self):
++        arr = []
++        self._set_kind(arr, "static")
++        self.pos += 1
++        while True:
++            self._skip_ws_nl()
++            if self._peek() == "]":
++                self.pos += 1
++                return arr
++            arr.append(self._parse_value())
++            self._skip_ws_nl()
++            c = self._peek()
++            if c == ",":
++                self.pos += 1
++            elif c == "]":
++                self.pos += 1
++                return arr
++            else:
++                raise self._err("expected ',' or ']' in array")
++
++    def _inline_table(self):
++        t = {}
++        self._set_kind(t, "inline")
++        self.pos += 1
++        self._skip_ws()
++        if self._peek() == "}":
++            self.pos += 1
++            return t
++        while True:
++            self._keyval_into(t)
++            self._skip_ws()
++            c = self._peek()
++            if c == ",":
++                self.pos += 1
++                self._skip_ws()
++            elif c == "}":
++                self.pos += 1
++                return t
++            else:
++                raise self._err("expected ',' or '}' in inline table")
++
+ 
+ def loads(s, *, parse_float=float):
+     """Parse TOML text `s` into a dict. See TASK.md."""
+-    raise NotImplementedError
++    if not isinstance(s, str):
++        raise TypeError(f"Expected str object, not {type(s).__qualname__!r}")
++    # TOML permits CRLF to be read as LF everywhere; normalise once up front.
++    src = s.replace("\r\n", "\n")
++    try:
++        return _Parser(src, parse_float).parse()
++    except RecursionError:
++        raise TOMLDecodeError("document is nested too deeply") from None
+ 
+ 
+ def load(fp, *, parse_float=float):
+     """Parse TOML read from a binary file object (UTF-8). See TASK.md."""
+-    raise NotImplementedError
++    data = fp.read()
++    if isinstance(data, str):
++        raise TypeError("File must be opened in binary mode, e.g. use `open('foo.toml', 'rb')`")
++    return loads(data.decode("utf-8"), parse_float=parse_float)
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/writer.py /home/agent/lab-work/p3/runs/full_t5_toml_B1_3_1116-160538/repo/tinytoml/writer.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t5_toml/repo/tinytoml/writer.py	2026-11-16 14:48:52.993889600 +0800
++++ /home/agent/lab-work/p3/runs/full_t5_toml_B1_3_1116-160538/repo/tinytoml/writer.py	2026-11-16 16:09:14.509216000 +0800
+@@ -1,5 +1,112 @@
+ """TOML writer: dumps(). See TASK.md."""
++import datetime as _dt
++import math
++import re
++
++_BARE_KEY_RE = re.compile(r"[A-Za-z0-9_-]+")
++_SURROGATE_RE = re.compile("[\ud800-\udfff]")
++_SHORT_ESCAPES = {
++    "\b": "\\b",
++    "\f": "\\f",
++    "\n": "\\n",
++    "\r": "\\r",
++    "\t": "\\t",
++}
++_INT_CHUNK = 10 ** 1000
++
++
++def _check_text(text):
++    if _SURROGATE_RE.search(text):
++        raise ValueError("strings must not contain lone surrogates")
++
++
++def _quote(text, multiline=False):
++    """Escape `text` for use inside a basic string (single-line or multi-line body)."""
++    _check_text(text)
++    out = []
++    for ch in text:
++        if ch == '"':
++            out.append('\\"')
++        elif ch == "\\":
++            out.append("\\\\")
++        elif ch == "\t":
++            out.append(ch)
++        elif ch == "\n" and multiline:
++            out.append(ch)
++        elif ch < " " or ch == "\x7f":
++            out.append(_SHORT_ESCAPES.get(ch) or "\\u%04X" % ord(ch))
++        else:
++            out.append(ch)
++    return "".join(out)
++
++
++def _key(k):
++    if not isinstance(k, str):
++        raise TypeError(f"keys must be str, not {type(k).__qualname__}")
++    if _BARE_KEY_RE.fullmatch(k):
++        return k
++    return '"' + _quote(k) + '"'
++
++
++def _int_text(n):
++    sign = "-" if n < 0 else ""
++    n = abs(n)
++    parts = []
++    while n >= _INT_CHUNK:
++        n, r = divmod(n, _INT_CHUNK)
++        parts.append(r)
++    head = str(n)
++    return sign + head + "".join("%01000d" % p for p in reversed(parts))
++
++
++def _float_text(f):
++    if math.isnan(f):
++        return "nan"
++    if math.isinf(f):
++        return "inf" if f > 0 else "-inf"
++    return repr(f)
++
++
++def _datetime_text(v):
++    if v.tzinfo is not None:
++        off = v.utcoffset()
++        if off is not None and (off.seconds % 60 or off.microseconds):
++            raise ValueError("UTC offsets must be whole minutes to be representable in TOML")
++    return v.isoformat(sep="T")
++
++
++def _value(v, multiline):
++    if isinstance(v, bool):
++        return "true" if v else "false"
++    if isinstance(v, int):
++        return _int_text(v)
++    if isinstance(v, float):
++        return _float_text(v)
++    if isinstance(v, str):
++        _check_text(v)
++        if multiline and "\n" in v:
++            # The newline right after the opening delimiter is trimmed, so add one.
++            return '"""\n' + _quote(v, multiline=True) + '"""'
++        return '"' + _quote(v) + '"'
++    if isinstance(v, _dt.datetime):
++        return _datetime_text(v)
++    if isinstance(v, _dt.date):
++        return v.isoformat()
++    if isinstance(v, _dt.time):
++        return v.replace(tzinfo=None).isoformat()
++    if isinstance(v, list):
++        return "[" + ", ".join(_value(x, multiline) for x in v) + "]"
++    if isinstance(v, dict):
++        if not v:
++            return "{}"
++        return "{" + ", ".join(f"{_key(k)} = {_value(x, multiline)}" for k, x in v.items()) + "}"
++    raise TypeError(f"cannot represent value of type {type(v).__qualname__} in TOML")
+ 
+ 
+ def dumps(obj, *, multiline_strings=False):
+-    raise NotImplementedError
++    if not isinstance(obj, dict):
++        raise TypeError(f"dumps() expects a dict, not {type(obj).__qualname__}")
++    if not obj:
++        return ""
++    lines = [f"{_key(k)} = {_value(v, multiline_strings)}" for k, v in obj.items()]
++    return "\n".join(lines) + "\n"

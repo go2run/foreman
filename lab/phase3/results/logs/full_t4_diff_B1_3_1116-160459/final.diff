@@ -1,0 +1,350 @@
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_diff/repo/tinydiff/format.py /home/agent/lab-work/p3/runs/full_t4_diff_B1_3_1116-160459/repo/tinydiff/format.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_diff/repo/tinydiff/format.py	2026-11-16 14:47:12.080316500 +0800
++++ /home/agent/lab-work/p3/runs/full_t4_diff_B1_3_1116-160459/repo/tinydiff/format.py	2026-11-16 16:05:24.617698300 +0800
+@@ -1,10 +1,104 @@
+ """unified_diff, context_diff. See TASK.md."""
+ 
++from .matcher import SequenceMatcher
++
++
++def _format_range_unified(start, stop):
++    beginning = start + 1
++    length = stop - start
++    if length == 1:
++        return "{}".format(beginning)
++    if not length:
++        beginning -= 1
++    return "{},{}".format(beginning, length)
++
++
++def _format_range_context(start, stop):
++    beginning = start + 1
++    length = stop - start
++    if not length:
++        beginning -= 1
++    if length <= 1:
++        return "{}".format(beginning)
++    return "{},{}".format(beginning, beginning + length - 1)
++
++
++def _check_types(a, b, *args):
++    if a and not isinstance(a[0], str):
++        raise TypeError("lines to compare must be str, not %s (%r)" %
++                        (type(a[0]).__name__, a[0]))
++    if b and not isinstance(b[0], str):
++        raise TypeError("lines to compare must be str, not %s (%r)" %
++                        (type(b[0]).__name__, b[0]))
++    if isinstance(a, str):
++        raise TypeError("input must be a sequence of strings, not %s" %
++                        type(a).__name__)
++    if isinstance(b, str):
++        raise TypeError("input must be a sequence of strings, not %s" %
++                        type(b).__name__)
++    for arg in args:
++        if not isinstance(arg, str):
++            raise TypeError("all arguments must be str, not: %r" % (arg,))
++
+ 
+ def unified_diff(a, b, fromfile="", tofile="", fromfiledate="", tofiledate="", n=3, lineterm="\n"):
+-    raise NotImplementedError
++    _check_types(a, b, fromfile, tofile, fromfiledate, tofiledate, lineterm)
++    started = False
++    for group in SequenceMatcher(None, a, b).get_grouped_opcodes(n):
++        if not started:
++            started = True
++            fromdate = "\t{}".format(fromfiledate) if fromfiledate else ""
++            todate = "\t{}".format(tofiledate) if tofiledate else ""
++            yield "--- {}{}{}".format(fromfile, fromdate, lineterm)
++            yield "+++ {}{}{}".format(tofile, todate, lineterm)
++
++        first, last = group[0], group[-1]
++        file1_range = _format_range_unified(first[1], last[2])
++        file2_range = _format_range_unified(first[3], last[4])
++        yield "@@ -{} +{} @@{}".format(file1_range, file2_range, lineterm)
++
++        for tag, i1, i2, j1, j2 in group:
++            if tag == "equal":
++                for line in a[i1:i2]:
++                    yield " " + line
++                continue
++            if tag in {"replace", "delete"}:
++                for line in a[i1:i2]:
++                    yield "-" + line
++            if tag in {"replace", "insert"}:
++                for line in b[j1:j2]:
++                    yield "+" + line
+ 
+ 
+ def context_diff(a, b, fromfile="", tofile="", fromfiledate="", tofiledate="", n=3, lineterm="\n"):
+-    raise NotImplementedError
++    _check_types(a, b, fromfile, tofile, fromfiledate, tofiledate, lineterm)
++    prefix = dict(insert="+ ", delete="- ", replace="! ", equal="  ")
++    started = False
++    for group in SequenceMatcher(None, a, b).get_grouped_opcodes(n):
++        if not started:
++            started = True
++            fromdate = "\t{}".format(fromfiledate) if fromfiledate else ""
++            todate = "\t{}".format(tofiledate) if tofiledate else ""
++            yield "*** {}{}{}".format(fromfile, fromdate, lineterm)
++            yield "--- {}{}{}".format(tofile, todate, lineterm)
++
++        first, last = group[0], group[-1]
++        yield "***************" + lineterm
++
++        file1_range = _format_range_context(first[1], last[2])
++        yield "*** {} ****{}".format(file1_range, lineterm)
++
++        if any(tag in {"replace", "delete"} for tag, _, _, _, _ in group):
++            for tag, i1, i2, _, _ in group:
++                if tag != "insert":
++                    for line in a[i1:i2]:
++                        yield prefix[tag] + line
++
++        file2_range = _format_range_context(first[3], last[4])
++        yield "--- {} ----{}".format(file2_range, lineterm)
+ 
++        if any(tag in {"replace", "insert"} for tag, _, _, _, _ in group):
++            for tag, _, _, j1, j2 in group:
++                if tag != "delete":
++                    for line in b[j1:j2]:
++                        yield prefix[tag] + line
+diff -ruN -x __pycache__ /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_diff/repo/tinydiff/matcher.py /home/agent/lab-work/p3/runs/full_t4_diff_B1_3_1116-160459/repo/tinydiff/matcher.py
+--- /c/Users/s7and/repo/experiment/lab/phase3/tasks/t4_diff/repo/tinydiff/matcher.py	2026-11-16 14:47:07.078534600 +0800
++++ /home/agent/lab-work/p3/runs/full_t4_diff_B1_3_1116-160459/repo/tinydiff/matcher.py	2026-11-16 16:05:24.615697500 +0800
+@@ -1,40 +1,224 @@
+ """SequenceMatcher and get_close_matches. See TASK.md."""
+ 
++import heapq
++from collections import namedtuple
++
++Match = namedtuple("Match", "a b size")
++
++
++def _calculate_ratio(matches, length):
++    if length:
++        return 2.0 * matches / length
++    return 1.0
++
+ 
+ class SequenceMatcher:
+     def __init__(self, isjunk=None, a="", b="", autojunk=True):
+-        raise NotImplementedError
++        self.isjunk = isjunk
++        self.a = self.b = None
++        self.autojunk = autojunk
++        self.set_seqs(a, b)
+ 
+     def set_seqs(self, a, b):
+-        raise NotImplementedError
++        self.set_seq1(a)
++        self.set_seq2(b)
+ 
+     def set_seq1(self, a):
+-        raise NotImplementedError
++        if a is self.a:
++            return
++        self.a = a
++        self.matching_blocks = self.opcodes = None
+ 
+     def set_seq2(self, b):
+-        raise NotImplementedError
++        if b is self.b:
++            return
++        self.b = b
++        self.matching_blocks = self.opcodes = None
++        self.fullbcount = None
++        self._chain_b()
++
++    def _chain_b(self):
++        b = self.b
++        self.b2j = b2j = {}
++        for i, elt in enumerate(b):
++            indices = b2j.setdefault(elt, [])
++            indices.append(i)
++
++        self.bjunk = junk = set()
++        isjunk = self.isjunk
++        if isjunk:
++            for elt in b2j.keys():
++                if isjunk(elt):
++                    junk.add(elt)
++            for elt in junk:
++                del b2j[elt]
++
++        self.bpopular = popular = set()
++        n = len(b)
++        if self.autojunk and n >= 200:
++            ntest = n // 100 + 1
++            for elt, idxs in b2j.items():
++                if len(idxs) > ntest:
++                    popular.add(elt)
++            for elt in popular:
++                del b2j[elt]
+ 
+     def find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None):
+-        raise NotImplementedError
++        a, b, b2j, isbjunk = self.a, self.b, self.b2j, self.bjunk.__contains__
++        if ahi is None:
++            ahi = len(a)
++        if bhi is None:
++            bhi = len(b)
++        besti, bestj, bestsize = alo, blo, 0
++        j2len = {}
++        nothing = []
++        for i in range(alo, ahi):
++            j2lenget = j2len.get
++            newj2len = {}
++            for j in b2j.get(a[i], nothing):
++                if j < blo:
++                    continue
++                if j >= bhi:
++                    break
++                k = newj2len[j] = j2lenget(j - 1, 0) + 1
++                if k > bestsize:
++                    besti, bestj, bestsize = i - k + 1, j - k + 1, k
++            j2len = newj2len
++
++        while besti > alo and bestj > blo and \
++                not isbjunk(b[bestj - 1]) and \
++                a[besti - 1] == b[bestj - 1]:
++            besti, bestj, bestsize = besti - 1, bestj - 1, bestsize + 1
++        while besti + bestsize < ahi and bestj + bestsize < bhi and \
++                not isbjunk(b[bestj + bestsize]) and \
++                a[besti + bestsize] == b[bestj + bestsize]:
++            bestsize += 1
++        while besti > alo and bestj > blo and \
++                isbjunk(b[bestj - 1]) and \
++                a[besti - 1] == b[bestj - 1]:
++            besti, bestj, bestsize = besti - 1, bestj - 1, bestsize + 1
++        while besti + bestsize < ahi and bestj + bestsize < bhi and \
++                isbjunk(b[bestj + bestsize]) and \
++                a[besti + bestsize] == b[bestj + bestsize]:
++            bestsize = bestsize + 1
++
++        return Match(besti, bestj, bestsize)
+ 
+     def get_matching_blocks(self):
+-        raise NotImplementedError
++        if self.matching_blocks is not None:
++            return self.matching_blocks
++        la, lb = len(self.a), len(self.b)
++        queue = [(0, la, 0, lb)]
++        matching_blocks = []
++        while queue:
++            alo, ahi, blo, bhi = queue.pop()
++            i, j, k = x = self.find_longest_match(alo, ahi, blo, bhi)
++            if k:
++                matching_blocks.append(x)
++                if alo < i and blo < j:
++                    queue.append((alo, i, blo, j))
++                if i + k < ahi and j + k < bhi:
++                    queue.append((i + k, ahi, j + k, bhi))
++        matching_blocks.sort()
++
++        i1 = j1 = k1 = 0
++        non_adjacent = []
++        for i2, j2, k2 in matching_blocks:
++            if i1 + k1 == i2 and j1 + k1 == j2:
++                k1 += k2
++            else:
++                if k1:
++                    non_adjacent.append((i1, j1, k1))
++                i1, j1, k1 = i2, j2, k2
++        if k1:
++            non_adjacent.append((i1, j1, k1))
++        non_adjacent.append((la, lb, 0))
++        self.matching_blocks = list(map(Match._make, non_adjacent))
++        return self.matching_blocks
+ 
+     def get_opcodes(self):
+-        raise NotImplementedError
++        if self.opcodes is not None:
++            return self.opcodes
++        i = j = 0
++        self.opcodes = answer = []
++        for ai, bj, size in self.get_matching_blocks():
++            tag = ""
++            if i < ai and j < bj:
++                tag = "replace"
++            elif i < ai:
++                tag = "delete"
++            elif j < bj:
++                tag = "insert"
++            if tag:
++                answer.append((tag, i, ai, j, bj))
++            i, j = ai + size, bj + size
++            if size:
++                answer.append(("equal", ai, i, bj, j))
++        return answer
+ 
+     def get_grouped_opcodes(self, n=3):
+-        raise NotImplementedError
++        codes = self.get_opcodes()
++        if not codes:
++            codes = [("equal", 0, 1, 0, 1)]
++        if codes[0][0] == "equal":
++            tag, i1, i2, j1, j2 = codes[0]
++            codes[0] = tag, max(i1, i2 - n), i2, max(j1, j2 - n), j2
++        if codes[-1][0] == "equal":
++            tag, i1, i2, j1, j2 = codes[-1]
++            codes[-1] = tag, i1, min(i2, i1 + n), j1, min(j2, j1 + n)
++
++        nn = n + n
++        group = []
++        for tag, i1, i2, j1, j2 in codes:
++            if tag == "equal" and i2 - i1 > nn:
++                group.append((tag, i1, min(i2, i1 + n), j1, min(j2, j1 + n)))
++                yield group
++                group = []
++                i1, j1 = max(i1, i2 - n), max(j1, j2 - n)
++            group.append((tag, i1, i2, j1, j2))
++        if group and not (len(group) == 1 and group[0][0] == "equal"):
++            yield group
+ 
+     def ratio(self):
+-        raise NotImplementedError
++        matches = sum(triple[-1] for triple in self.get_matching_blocks())
++        return _calculate_ratio(matches, len(self.a) + len(self.b))
+ 
+     def quick_ratio(self):
+-        raise NotImplementedError
++        if self.fullbcount is None:
++            self.fullbcount = fullbcount = {}
++            for elt in self.b:
++                fullbcount[elt] = fullbcount.get(elt, 0) + 1
++        fullbcount = self.fullbcount
++        avail = {}
++        availhas, matches = avail.__contains__, 0
++        for elt in self.a:
++            if availhas(elt):
++                numb = avail[elt]
++            else:
++                numb = fullbcount.get(elt, 0)
++            avail[elt] = numb - 1
++            if numb > 0:
++                matches = matches + 1
++        return _calculate_ratio(matches, len(self.a) + len(self.b))
+ 
+     def real_quick_ratio(self):
+-        raise NotImplementedError
++        la, lb = len(self.a), len(self.b)
++        return _calculate_ratio(min(la, lb), la + lb)
+ 
+ 
+ def get_close_matches(word, possibilities, n=3, cutoff=0.6):
+-    raise NotImplementedError
++    if not n > 0:
++        raise ValueError("n must be > 0: %r" % (n,))
++    if not 0.0 <= cutoff <= 1.0:
++        raise ValueError("cutoff must be in [0.0, 1.0]: %r" % (cutoff,))
++    result = []
++    s = SequenceMatcher()
++    s.set_seq2(word)
++    for x in possibilities:
++        s.set_seq1(x)
++        if s.real_quick_ratio() >= cutoff and \
++                s.quick_ratio() >= cutoff and \
++                s.ratio() >= cutoff:
++            result.append((s.ratio(), x))
++    result = heapq.nlargest(n, result)
++    return [x for score, x in result]
